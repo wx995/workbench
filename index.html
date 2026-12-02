@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.13.1</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.0</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -464,7 +464,8 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <button class="tab active" data-tab="spectra">光谱对比分析</button>
     <button class="tab" data-tab="yield">良率分析</button>
     <button class="tab" data-tab="trends">趋势专题</button>
-    <button class="tab" data-tab="dual">双规格一致性</button>
+    <button class="tab" data-tab="bake">烘烤档位</button>
+  <button class="tab" data-tab="dual">双规格一致性</button>
     <button class="tab" data-tab="report">良率看板</button>
     <button class="tab" data-tab="orders">异常工单</button>
   </nav>
@@ -1096,6 +1097,30 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
 </section>
 
 <!-- ==================== Tab 4 双规格一致性 ==================== -->
+<section id="tab-bake" class="tab-panel">
+  <div class="box">
+    <div class="box-header">
+      <h3>烘烤档位分析</h3>
+      <span class="label label-neutral" id="bake-status">未导入</span>
+      <div class="box-actions">
+        <input type="file" id="bake-file" accept=".xlsx,.xls" hidden>
+        <button class="btn btn-primary btn-sm" id="bake-import">导入烘烤记录表</button>
+        <button class="btn btn-sm" id="bake-export-anom">导出异常清单</button>
+      </div>
+    </div>
+    <div class="box-body">
+      <div class="box-note">一行 = 一次烘烤（工单 + 炉号 + 烘烤次数）；档位格里的数字是加减档数（-1 = 降一档，2 = 升两档），带 # 的列是烤箱号。使用次数按「加减档后落到哪个烤箱」计。</div>
+      <div id="bake-pn"></div>
+      <div class="divider"></div>
+      <div id="bake-oven"></div>
+      <div class="divider"></div>
+      <div id="bake-anom"></div>
+      <div class="divider"></div>
+      <div id="bake-sample"></div>
+    </div>
+  </div>
+</section>
+
 <section id="tab-dual" class="tab-panel">
   <div class="box">
     <div class="box-header">
@@ -1638,7 +1663,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.13.1';
+const VERSION = 'v1.14.0';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -12624,6 +12649,196 @@ document.addEventListener('DOMContentLoaded', dualInit);
   } else { fillPeriodSelect(); initDashboard(); }
 })(typeof window !== 'undefined' ? window : globalThis);
 
+</script>
+
+
+<script id="bake-ui">
+(function () {
+  'use strict';
+  var D = { rows: [], pn: [], oven: [], anom: [], sample: [], loaded: false };
+  function $(id) { return document.getElementById(id); }
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function num(v) { var n = Number(v); return isFinite(n) ? n : null; }
+  function pct(v, d) { return v == null || !isFinite(v) ? '—' : (v * 100).toFixed(d == null ? 1 : d) + '%'; }
+
+  // 表头：认 工单/PN/炉号/烘烤次数，其余列取「档位号」（常规）或「烤箱号」（带 #）
+  function parseSheet(ws, sheetName) {
+    var aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+    if (!aoa.length) return;
+    var hi = -1;
+    for (var i = 0; i < Math.min(6, aoa.length); i++) {
+      var t = aoa[i].map(function (x) { return String(x || ''); }).join('|');
+      if (t.indexOf('工单') >= 0 && t.indexOf('PN') >= 0) { hi = i; break; }
+    }
+    if (hi < 0) return;
+    var head = aoa[hi].map(function (x) { return String(x == null ? '' : x).trim(); });
+    var ci = { order: -1, pn: -1, furnace: -1, bake: -1 };
+    head.forEach(function (h, i) {
+      var u = h.replace(/\s+/g, '');
+      if (ci.order < 0 && u.indexOf('工单') === 0) ci.order = i;
+      else if (ci.pn < 0 && u.indexOf('PN') === 0) ci.pn = i;
+      else if (ci.furnace < 0 && u.indexOf('炉号') === 0) ci.furnace = i;
+      else if (ci.bake < 0 && u.indexOf('烘烤') === 0) ci.bake = i;
+    });
+    var cols = [];
+    for (var c = 0; c < head.length; c++) {
+      if (c === ci.order || c === ci.pn || c === ci.furnace || c === ci.bake) continue;
+      var m = head[c].match(/^(\d{1,2})\s*[#＃档]/) || head[c].match(/^(\d{1,2})$/);
+      if (m) cols.push({ idx: c, no: Number(m[1]) });
+    }
+    if (!cols.length) return;
+    for (var r = hi + 1; r < aoa.length; r++) {
+      var row = aoa[r]; if (!row) continue;
+      var order = String(row[ci.order] == null ? '' : row[ci.order]).trim();
+      if (!order) continue;
+      var pn = String(row[ci.pn] == null ? '' : row[ci.pn]).trim();
+      var furnace = String(row[ci.furnace] == null ? '' : row[ci.furnace]).trim();
+      var bake = String(row[ci.bake] == null ? '' : row[ci.bake]).trim();
+      var ev = [];
+      cols.forEach(function (col) {
+        var raw = row[col.idx];
+        var txt = String(raw == null ? '' : raw).trim();
+        if (!txt) return;
+        if (/^\d+\s*[#＃]$/.test(txt)) { ev.push({ from: col.no, delta: 0, to: col.no, hashed: true }); return; }
+        var v = num(raw);
+        if (v === null || v === 0) return;
+        ev.push({ from: col.no, delta: v, to: col.no + v, hashed: false });
+      });
+      if (!ev.length && !pn) continue;
+      D.rows.push({ sheet: sheetName, order: order, pn: pn, furnace: furnace, bake: bake, ev: ev });
+    }
+  }
+
+  function build() {
+    var byPn = new Map(), byOven = new Map(), byOrder = new Map();
+    D.rows.forEach(function (r) {
+      var e = byOrder.get(r.order) || { order: r.order, pn: r.pn, furnace: r.furnace, ev: 0, sum: 0, max: 0, bakes: new Set(), ovens: new Set() };
+      e.pn = e.pn || r.pn; e.furnace = e.furnace || r.furnace; e.bakes.add(r.bake);
+      r.ev.forEach(function (x) {
+        e.ev++; e.sum += Math.abs(x.delta); e.max = Math.max(e.max, Math.abs(x.delta)); e.ovens.add(x.to);
+        var o = byOven.get(x.to) || { no: x.to, n: 0, amp: 0, max: 0 };
+        o.n++; o.amp += Math.abs(x.delta); o.max = Math.max(o.max, Math.abs(x.delta));
+        byOven.set(x.to, o);
+        var p = byPn.get(r.pn) || { pn: r.pn, ovens: new Map(), ev: 0, amp: 0 };
+        var po = p.ovens.get(x.to) || 0; p.ovens.set(x.to, po + 1); p.ev++; p.amp += Math.abs(x.delta);
+        byPn.set(r.pn, p);
+      });
+      byOrder.set(r.order, e);
+    });
+    D.pn = Array.from(byPn.values()).map(function (p) {
+      var arr = Array.from(p.ovens.entries()).sort(function (a, b) { return b[1] - a[1]; });
+      return { pn: p.pn, best: arr.length ? arr[0][0] : null, bestN: arr.length ? arr[0][1] : 0, ev: p.ev, amp: p.ev ? p.amp / p.ev : null, top: arr.slice(0, 3) };
+    }).sort(function (a, b) { return b.ev - a.ev; });
+    D.oven = Array.from(byOven.values()).sort(function (a, b) { return (b.n * (b.amp / b.n + 1)) - (a.n * (a.amp / a.n + 1)); })
+      .map(function (o) { return { no: o.no, n: o.n, avg: o.n ? o.amp / o.n : null, max: o.max }; });
+    D.anom = Array.from(byOrder.values()).filter(function (e) {
+      return e.ev >= 5 || (e.ev && e.sum / e.ev >= 1.5) || e.max >= 3;
+    }).map(function (e) {
+      return { order: e.order, pn: e.pn, furnace: e.furnace, ev: e.ev, avg: e.ev ? e.sum / e.ev : 0, max: e.max, bakes: e.bakes.size, ovens: Array.from(e.ovens).sort(function (a, b) { return a - b; }).join(',') };
+    }).sort(function (a, b) { return (b.ev * (b.avg + 1)) - (a.ev * (a.avg + 1)); });
+    D.sample = buildSample();
+  }
+
+  // 抽测（异常工单记录）vs 实测
+  function buildSample() {
+    var out = [];
+    var rec = [];
+    try { rec = (JSON.parse(localStorage.getItem('wb-wo-records') || '{}').records) || []; } catch (e) { rec = []; }
+    var yd = (typeof state !== 'undefined' && state.yieldData) ? state.yieldData : null;
+    var map = new Map();
+    if (yd && yd.rows) {
+      yd.rows.forEach(function (r) {
+        var o = String(r.工单 || '').trim(); if (!o) return;
+        var x = map.get(o) || { t: 0, ok: 0, last: '' };
+        x.t += r.总数 || 0; x.ok += r.良品 || 0;
+        if (r.date > x.last) x.last = r.date;
+        map.set(o, x);
+      });
+    }
+    rec.forEach(function (r) {
+      var x = map.get(String(r.order || '').trim());
+      out.push({
+        order: r.order, pn: r.pn, sample: r.sample,
+        yield: x && x.t ? x.ok / x.t : null, last: x ? x.last : '', fresh: x ? x.last : '未找到'
+      });
+    });
+    return out;
+  }
+
+  function table(head, rows) {
+    return '<div class="tbl-wrap" style="max-height:360px"><table class="tbl"><thead><tr>' +
+      head.map(function (h) { return '<th>' + h + '</th>'; }).join('') +
+      '</tr></thead><tbody>' + rows.map(function (r) {
+        return '<tr>' + r.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function render() {
+    build();
+    if (!D.rows.length) { $('bake-status').textContent = '未识别到记录'; return; }
+    $('bake-status').textContent = D.rows.length + ' 次烘烤 · ' + D.pn.length + ' 个 PN';
+    var pnRows = D.pn.map(function (p) {
+      return [esc(p.pn || '（空）'), '<b>' + (p.best == null ? '—' : p.best + '#') + '</b>', p.bestN, p.ev, p.amp == null ? '—' : p.amp.toFixed(2),
+        esc(p.top.map(function (t) { return t[0] + '#' + '(' + t[1] + ')'; }).join(' · '))];
+    });
+    $('bake-pn').innerHTML = '<div class="panel-title">PN 最佳档位（按加减档后落到的烤箱计数）</div>' +
+      table(['PN', '最常用烤箱', '次数', '加减档次数', '平均幅度', '前三'], pnRows);
+
+    var ovRows = D.oven.map(function (o, i) {
+      var bad = (o.n >= 8 && o.avg >= 1.3) || o.max >= 4;
+      return [i + 1, '<b>' + o.no + '#</b>', o.n, o.avg == null ? '—' : o.avg.toFixed(2), o.max,
+        bad ? '<span style="color:#cf222e">异常</span>' : '正常'];
+    });
+    $('bake-oven').innerHTML = '<div class="panel-title">烤箱体检（次数 × 幅度）</div>' +
+      table(['#', '烤箱', '加减档次数', '平均幅度', '最大幅度', '判定'], ovRows);
+
+    var anRows = D.anom.map(function (a) {
+      return [esc(a.order), esc(a.pn), esc(a.furnace), a.bakes, a.ev, a.avg.toFixed(2), a.max, esc(a.ovens)];
+    });
+    $('bake-anom').innerHTML = '<div class="panel-title">大批量大跳档工单（≥5 次 或 平均≥1.5 或 单次≥3）· ' + D.anom.length + ' 个</div>' +
+      (anRows.length ? table(['工单', 'PN', '炉号', '烘烤次数', '加减档次数', '平均幅度', '最大幅度', '涉及烤箱'], anRows) : '<div class="empty-hint">没有达到阈值的工单</div>');
+
+    var spRows = D.sample.map(function (s) {
+      return [esc(s.order), esc(s.pn), esc(s.sample), s.yield == null ? '—' : pct(s.yield), esc(s.last || '—'), esc(s.fresh || '')];
+    });
+    $('bake-sample').innerHTML = '<div class="panel-title">抽测（异常工单记录）vs 实测</div>' +
+      (spRows.length ? table(['工单', 'PN', '抽测结果', '实测良率', '最后测试日', '备注'], spRows) : '<div class="empty-hint">异常工单记录里还没有数据</div>') +
+      '<div class="box-note">实测可能滞后：最后测试日接近今天的工单，结论仅供参考。</div>';
+  }
+
+  function importFile(file) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      try {
+        var wb = XLSX.read(new Uint8Array(fr.result), { type: 'array' });
+        D.rows = [];
+        wb.SheetNames.forEach(function (nm) { parseSheet(wb.Sheets[nm], nm); });
+        render();
+        try { toast('已导入 ' + D.rows.length + ' 条烘烤记录', 'success'); } catch (e) {}
+      } catch (e) { $('bake-status').textContent = '解析失败：' + (e.message || e); }
+    };
+    fr.readAsArrayBuffer(file);
+  }
+
+  function exportAnom() {
+    if (!D.anom.length) { try { toast('没有异常工单可导出', 'warn'); } catch (e) {} return; }
+    var aoa = [['工单', 'PN', '炉号', '烘烤次数', '加减档次数', '平均幅度', '最大幅度', '涉及烤箱']];
+    D.anom.forEach(function (a) { aoa.push([a.order, a.pn, a.furnace, a.bakes, a.ev, +a.avg.toFixed(2), a.max, a.ovens]); });
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '异常工单');
+    XLSX.writeFile(wb, '烘烤异常工单登记_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+  }
+
+  function init() {
+    var btn = $('bake-import'), inp = $('bake-file'), ex = $('bake-export-anom');
+    if (btn && inp) {
+      btn.addEventListener('click', function () { inp.click(); });
+      inp.addEventListener('change', function (e) { var f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); });
+    }
+    if (ex) ex.addEventListener('click', exportAnom);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
 </script>
 
 <script id="orders-ui">
