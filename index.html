@@ -12699,10 +12699,10 @@ document.addEventListener('DOMContentLoaded', dualInit);
         var raw = row[col.idx];
         var txt = String(raw == null ? '' : raw).trim();
         if (!txt) return;
-        if (/^\d+\s*[#＃]$/.test(txt)) { ev.push({ from: col.no, delta: 0, to: col.no, hashed: true }); return; }
+        if (/^\d+\s*[#＃]$/.test(txt)) { ev.push({ from: col.no, delta: 0, to: col.no, oven: col.no, hashed: true }); return; }
         var v = num(raw);
         if (v === null || v === 0) return;
-        ev.push({ from: col.no, delta: v, to: col.no + v, hashed: false });
+        ev.push({ from: col.no, delta: v, to: col.no + v, oven: col.no, hashed: false });
       });
       if (!ev.length && !pn) continue;
       D.rows.push({ sheet: sheetName, order: order, pn: pn, furnace: furnace, bake: bake, ev: ev });
@@ -12721,13 +12721,15 @@ document.addEventListener('DOMContentLoaded', dualInit);
         byOven.set(x.to, o);
         var p = byPn.get(r.pn) || { pn: r.pn, ovens: new Map(), ev: 0, amp: 0 };
         var po = p.ovens.get(x.to) || 0; p.ovens.set(x.to, po + 1); p.ev++; p.amp += Math.abs(x.delta);
+        var bm0 = p.bands || (p.bands = new Map());
+        var bm1 = bm0.get(x.to) || new Map(); bm1.set(x.oven, (bm1.get(x.oven) || 0) + 1); bm0.set(x.to, bm1);
         byPn.set(r.pn, p);
       });
       byOrder.set(r.order, e);
     });
     D.pn = Array.from(byPn.values()).map(function (p) {
       var arr = Array.from(p.ovens.entries()).sort(function (a, b) { return b[1] - a[1]; });
-      return { pn: p.pn, best: arr.length ? arr[0][0] : null, bestN: arr.length ? arr[0][1] : 0, ev: p.ev, amp: p.ev ? p.amp / p.ev : null, top: arr.slice(0, 3) };
+      return { pn: p.pn, best: arr.length ? arr[0][0] : null, bestN: arr.length ? arr[0][1] : 0, ev: p.ev, amp: p.ev ? p.amp / p.ev : null, top: arr.slice(0, 3), bands: p.bands || new Map() };
     }).sort(function (a, b) { return b.ev - a.ev; });
     D.oven = Array.from(byOven.values()).sort(function (a, b) { return (b.n * (b.amp / b.n + 1)) - (a.n * (a.amp / a.n + 1)); })
       .map(function (o) { return { no: o.no, n: o.n, avg: o.n ? o.amp / o.n : null, max: o.max }; });
@@ -12777,12 +12779,22 @@ document.addEventListener('DOMContentLoaded', dualInit);
     build();
     if (!D.rows.length) { $('bake-status').textContent = '未识别到记录'; return; }
     $('bake-status').textContent = D.rows.length + ' 次烘烤 · ' + D.pn.length + ' 个 PN';
+    var bandSet = new Set();
+    D.pn.forEach(function (p) { p.bands.forEach(function (v, k) { bandSet.add(k); }); });
+    var bandList = Array.from(bandSet).sort(function (a, b) { return a - b; });
+    var pnHead = ['PN'].concat(bandList.map(function (b, i) {
+      return '第' + (i + 1) + '档<br><span style="font-weight:400;font-size:10px">' + b + '#</span>';
+    })).concat(['加减档次数', '平均幅度']);
     var pnRows = D.pn.map(function (p) {
-      return [esc(p.pn || '（空）'), '<b>' + (p.best == null ? '—' : p.best + '#') + '</b>', p.bestN, p.ev, p.amp == null ? '—' : p.amp.toFixed(2),
-        esc(p.top.map(function (t) { return t[0] + '#' + '(' + t[1] + ')'; }).join(' · '))];
+      var cells = bandList.map(function (b) {
+        var m = p.bands.get(b); if (!m) return '—';
+        var top = Array.from(m.entries()).sort(function (x, y) { return y[1] - x[1]; })[0];
+        return '<b>' + top[0] + '#</b>(' + top[1] + ')';
+      });
+      return [esc(p.pn || '（空）')].concat(cells).concat([p.ev, p.amp == null ? '—' : p.amp.toFixed(2)]);
     });
-    $('bake-pn').innerHTML = '<div class="panel-title">PN 最佳档位（按加减档后落到的烤箱计数）</div>' +
-      table(['PN', '最常用烤箱', '次数', '加减档次数', '平均幅度', '前三'], pnRows);
+    $('bake-pn').innerHTML = '<div class="panel-title">PN × 档位：每个档位最常用的烤箱（加减档后落到的档位）</div>' +
+      table(pnHead, pnRows);
 
     var ovRows = D.oven.map(function (o, i) {
       var bad = (o.n >= 8 && o.avg >= 1.3) || o.max >= 4;
