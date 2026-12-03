@@ -12833,25 +12833,40 @@ document.addEventListener('DOMContentLoaded', dualInit);
     }
     if (!p) p = { bands: new Map(), dband: new Map(), deltas: new Map(), labs: {}, ev: 0, amp: null };
     var _pnSel = cur;
-    var dset = new Set();
-    bandList.forEach(function (b) {
-      var m = p.dband ? p.dband.get(b) : null;
-      if (m) m.forEach(function (v, k) { dset.add(k); });
-    });
-    var dlist = Array.from(dset).sort(function (a, b) { return a - b; });
-    var dArr = Array.from((p.deltas || new Map()).entries()).filter(function (d) { return d[0] !== 0; }).sort(function (a, b) { return b[1] - a[1]; });
-    var topD = dArr.length ? (dArr[0][0] > 0 ? '+' : '') + dArr[0][0] + '(' + dArr[0][1] + ')' : '—';
-    var pnHead = ['档位', '范围'].concat(dlist.map(function (d) { return (d > 0 ? '+' : '') + d; })).concat(['合计']);
-    var pnRows = bandList.map(function (b) {
-      var m = (p.dband && p.dband.get(b)) || new Map();
-      var total = 0;
-      var cells = dlist.map(function (d) { var v = m.get(d) || 0; total += v; return v ? String(v) : ''; });
-      return ['第' + b + '档', (D.sheetLabels[p.sheet] || {})[b] || '', ].concat(cells).concat([total || '']);
-    });
-    $('bake-pn').innerHTML = '<div class="panel-title">' +
-      '<select id="bake-pn-sel" class="sel-sm" style="margin-right:10px">' + opts + '</select>' +
-      '每个档位的加减档次数（' + p.ev + ' 次，最常见 ' + topD + '）</div>' +
-      table(pnHead, pnRows);
+    if (D.mode === '02') {
+      var pnHead2 = ['最常用烤箱'].concat(bandList.map(function (b) {
+        return '第' + b + '档<br><span style="font-weight:400;font-size:10px">' + esc((D.sheetLabels[p.sheet] || {})[b] || '') + '</span>';
+      }));
+      var row2 = bandList.map(function (b) {
+        var m = p.bands.get(b); if (!m) return '—';
+        var top = Array.from(m.entries()).sort(function (x, y) { return y[1] - x[1]; })[0];
+        return '<b>' + top[0] + '#</b>(' + top[1] + ')';
+      });
+      $('bake-pn').innerHTML = '<div class="panel-title">' +
+        '<select id="bake-pn-sel" class="sel-sm" style="margin-right:10px">' + opts + '</select>' +
+        '每个档位最常用的烤箱</div>' +
+        table(pnHead2, [row2]);
+    } else {
+      var dset = new Set();
+      bandList.forEach(function (b) {
+        var m = p.dband ? p.dband.get(b) : null;
+        if (m) m.forEach(function (v, k) { dset.add(k); });
+      });
+      var dlist = Array.from(dset).sort(function (a, b) { return a - b; });
+      var dArr = Array.from((p.deltas || new Map()).entries()).filter(function (d) { return d[0] !== 0; }).sort(function (a, b) { return b[1] - a[1]; });
+      var topD = dArr.length ? (dArr[0][0] > 0 ? '+' : '') + dArr[0][0] + '(' + dArr[0][1] + ')' : '—';
+      var pnHead = ['档位', '范围'].concat(dlist.map(function (d) { return d > 0 ? '+' + d : String(d); })).concat(['合计']);
+      var pnRows = bandList.map(function (b) {
+        var m = (p.dband && p.dband.get(b)) || new Map();
+        var total = 0;
+        var cells = dlist.map(function (d) { var v = m.get(d) || 0; total += v; return v ? String(v) : ''; });
+        return ['第' + b + '档', (D.sheetLabels[p.sheet] || {})[b] || ''].concat(cells).concat([total || '']);
+      });
+      $('bake-pn').innerHTML = '<div class="panel-title">' +
+        '<select id="bake-pn-sel" class="sel-sm" style="margin-right:10px">' + opts + '</select>' +
+        '每个档位的加减档次数（' + p.ev + ' 次，最常见 ' + topD + '）</div>' +
+        table(pnHead, pnRows);
+    }
     var selEl = $('bake-pn-sel');
     if (selEl) selEl.addEventListener('change', render);
 
