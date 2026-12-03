@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.0</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.1</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1104,6 +1104,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
       <span class="label label-neutral" id="bake-status">未导入</span>
       <div class="box-actions">
         <input type="file" id="bake-file" accept=".xlsx,.xls" hidden>
+        <select id="bake-mode" class="sel-sm" style="margin-right:6px"><option value="std">新工艺（常规）</option><option value="02">新工艺-0.2nm</option></select>
         <button class="btn btn-primary btn-sm" id="bake-import">导入烘烤记录表</button>
         <button class="btn btn-sm" id="bake-export-anom">导出异常清单</button>
       </div>
@@ -1663,7 +1664,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.14.0';
+const VERSION = 'v1.14.1';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -12700,20 +12701,24 @@ document.addEventListener('DOMContentLoaded', dualInit);
         var raw = row[col.idx];
         var txt = String(raw == null ? '' : raw).trim();
         if (!txt) return;
-        if (/^\d+\s*[#＃]$/.test(txt)) { ev.push({ from: col.pos, delta: 0, to: col.pos, oven: Number(txt.replace(/[^0-9]/g, '')), band: col.pos, lab: col.label, hashed: true }); return; }
-        return; // 数字是加减档数，不参与档位统计
+        var is02 = /0\.2/.test(sheetName);
+        if (/^\d+\s*[#＃]$/.test(txt)) {
+          if (is02) ev.push({ from: col.pos, delta: 0, to: col.pos, oven: Number(txt.replace(/[^0-9]/g, '')), band: col.pos, lab: col.label, hashed: true });
+          return;
+        }
+        if (is02) return;
         var v = num(raw);
         if (v === null || v === 0) return;
         ev.push({ from: col.pos, delta: v, to: col.pos + v, oven: col.pos + v, band: col.pos + v, lab: col.label, hashed: false });
       });
       if (!ev.length && !pn) continue;
-      D.rows.push({ sheet: sheetName, order: order, pn: pn, furnace: furnace, bake: bake, ev: ev });
+      D.rows.push({ sheet: sheetName, mode: /0\.2/.test(sheetName) ? '02' : 'std', order: order, pn: pn, furnace: furnace, bake: bake, ev: ev });
     }
   }
 
   function build() {
     var byPn = new Map(), byOven = new Map(), byOrder = new Map();
-    D.rows.forEach(function (r) {
+    D.rows.filter(function (r) { return r.mode === D.mode; }).forEach(function (r) {
       var e = byOrder.get(r.order) || { order: r.order, pn: r.pn, furnace: r.furnace, ev: 0, sum: 0, max: 0, bakes: new Set(), ovens: new Set() };
       e.pn = e.pn || r.pn; e.furnace = e.furnace || r.furnace; e.bakes.add(r.bake);
       r.ev.forEach(function (x) {
@@ -12779,12 +12784,15 @@ document.addEventListener('DOMContentLoaded', dualInit);
   }
 
   function render() {
+    var msel = $('bake-mode'); if (msel) D.mode = msel.value || 'std';
     build();
     if (!D.rows.length) { $('bake-status').textContent = '未识别到记录'; return; }
     $('bake-status').textContent = D.rows.length + ' 次烘烤 · ' + D.pn.length + ' 个 PN';
     var bandSet = new Set();
     D.pn.forEach(function (p) { p.bands.forEach(function (v, k) { bandSet.add(k); }); });
-    var bandList = Array.from(bandSet).filter(function (b) { return b >= 1 && b <= 11; }).sort(function (a, b) { return a - b; });
+    var maxBand = D.mode === 'std' ? 22 : 11;
+    var bandList = Array.from(bandSet).filter(function (b) { return b >= 1 && b <= maxBand; }).sort(function (a, b) { return a - b; });
+    if (D.mode === 'std') { bandList = []; for (var bi = 1; bi <= 22; bi++) bandList.push(bi); }
     var cur = $('bake-pn-sel') ? $('bake-pn-sel').value : '';
     if (!cur || !D.pn.some(function (p) { return p.pn === cur; })) cur = D.pn.length ? D.pn[0].pn : '';
     var opts = D.pn.map(function (p) {
@@ -12829,6 +12837,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
     $('bake-sample').innerHTML = '<div class="panel-title">抽测（异常工单记录）vs 实测</div>' +
       (spRows.length ? table(['工单', 'PN', '抽测结果', '实测良率', '最后测试日', '备注'], spRows) : '<div class="empty-hint">异常工单记录里还没有数据</div>') +
       '<div class="box-note">实测可能滞后：最后测试日接近今天的工单，结论仅供参考。</div>';
+      if (D.mode === '02') { $('bake-oven').innerHTML = ''; $('bake-anom').innerHTML = ''; }
   }
 
   function importFile(file) {
@@ -12861,6 +12870,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
       inp.addEventListener('change', function (e) { var f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); });
     }
     if (ex) ex.addEventListener('click', exportAnom);
+    var msel = $('bake-mode'); if (msel) msel.addEventListener('change', render);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
