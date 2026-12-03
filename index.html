@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.5</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.6</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1664,7 +1664,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.14.5';
+const VERSION = 'v1.14.6';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -12673,14 +12673,16 @@ document.addEventListener('DOMContentLoaded', dualInit);
     }
     if (hi < 0) return;
     var head = aoa[hi].map(function (x) { return String(x == null ? '' : x).trim(); });
-    var ci = { order: -1, pn: -1, furnace: -1, bake: -1 };
+    var ci = { order: -1, pn: -1, furnace: -1, bake: -1, rate: -1 };
     head.forEach(function (h, i) {
       var u = h.replace(/\s+/g, '');
       if (ci.order < 0 && u.indexOf('工单') === 0) ci.order = i;
       else if (ci.pn < 0 && u.indexOf('PN') === 0) ci.pn = i;
       else if (ci.furnace < 0 && u.indexOf('炉号') === 0) ci.furnace = i;
       else if (ci.bake < 0 && u.indexOf('烘烤') === 0) ci.bake = i;
+      if (ci.rate < 0 && u.indexOf('良率') >= 0) ci.rate = i;
     });
+    if (ci.rate < 0 && head.length) ci.rate = head.length - 1;
     var cols = [];
     for (var c = 0; c < head.length; c++) {
       if (c === ci.order || c === ci.pn || c === ci.furnace || c === ci.bake) continue;
@@ -12712,7 +12714,9 @@ document.addEventListener('DOMContentLoaded', dualInit);
         ev.push({ from: col.pos, delta: v, to: col.pos + v, oven: col.pos, band: col.pos, lab: col.label, hashed: false });
       });
       if (!ev.length && !pn) continue;
-      D.rows.push({ sheet: sheetName, mode: /0\.2/.test(sheetName) ? '02' : 'std', order: order, pn: pn, furnace: furnace, bake: bake, ev: ev });
+      var _rt = ci.rate >= 0 ? num(row[ci.rate]) : null;
+      if (_rt !== null && _rt <= 1.5) _rt = _rt * 100;
+      D.rows.push({ rate: (_rt !== null && isFinite(_rt)) ? _rt : null, sheet: sheetName, mode: /0\.2/.test(sheetName) ? '02' : 'std', order: order, pn: pn, furnace: furnace, bake: bake, ev: ev });
     }
   }
 
@@ -12789,10 +12793,10 @@ document.addEventListener('DOMContentLoaded', dualInit);
       var note = '';
       if (!x || !x.t) note = all ? '该工单无 1HT 数据' : '良率表无此工单';
       else if (!map.get(o) && all && all.t) note = '无 1HT，按全部烘烤次数';
-      if (!note && !rc) note = '未登记抽测';
+      if (!note && !rc && (r.rate === null || r.rate === undefined)) note = '未登记抽测';
       out.push({
         order: o, pn: r.pn, furnace: r.furnace,
-        sample: rc ? rc.sample : '—',
+        sample: (r.rate !== null && r.rate !== undefined) ? r.rate.toFixed(1) + '%' : (rc ? rc.sample : '—'),
         yield: x && x.t ? x.ok / x.t : null,
         last: x ? x.last : '',
         note: note
@@ -12916,7 +12920,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
       return [esc(s.order), esc(s.pn), esc(s.sample), s.yield == null ? '—' : pct(s.yield), esc(s.last || '—'), esc(s.note || '')];
     });
     $('bake-sample').innerHTML = '<div class="panel-title">每个工单：抽测 vs 实测（共 ' + D.sample.length + ' 个）</div>' +
-      (spRows.length ? table(['工单', 'PN', '抽测结果', '实测良率', '最后测试日', '备注'], spRows) : '<div class="empty-hint">先导入烘烤记录表</div>') +
+      (spRows.length ? table(['工单', 'PN', '抽测良率', '实测良率', '最后测试日', '备注'], spRows) : '<div class="empty-hint">先导入烘烤记录表</div>') +
       '<div class="box-note">实测可能滞后：最后测试日接近今天的工单，结论仅供参考。</div>';
       if (D.mode === '02') { $('bake-oven').innerHTML = ''; $('bake-anom').innerHTML = ''; }
   }
