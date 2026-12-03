@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.6</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.9</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1664,7 +1664,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.14.6';
+const VERSION = 'v1.14.9';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -12788,11 +12788,9 @@ document.addEventListener('DOMContentLoaded', dualInit);
       seen.add(o);
       var x = map.get(o) || null;
       var all = mapAll.get(o) || null;
-      if (!x && all && all.t) x = all;
       var rc = recMap.get(o) || null;
       var note = '';
-      if (!x || !x.t) note = all ? '该工单无 1HT 数据' : '良率表无此工单';
-      else if (!map.get(o) && all && all.t) note = '无 1HT，按全部烘烤次数';
+      if (!x || !x.t) note = all ? '无 1HT 数据' : '良率表无此工单';
       if (!note && !rc && (r.rate === null || r.rate === undefined)) note = '未登记抽测';
       out.push({
         order: o, pn: r.pn, furnace: r.furnace,
@@ -12917,7 +12915,14 @@ document.addEventListener('DOMContentLoaded', dualInit);
       (anRows.length ? table(['工单', 'PN', '炉号', '烘烤次数', '加减档次数', '最常见', '最大幅度', '涉及烤箱'], anRows) : '<div class="empty-hint">没有达到阈值的工单</div>');
 
     var spRows = D.sample.map(function (s) {
-      return [esc(s.order), esc(s.pn), esc(s.sample), s.yield == null ? '—' : pct(s.yield), esc(s.last || '—'), esc(s.note || '')];
+      var sp = parseFloat(String(s.sample || '').replace('%', ''));
+      var yv = s.yield == null ? null : s.yield * 100;
+      var diff = (isFinite(sp) && yv != null) ? Math.abs(yv - sp) : null;
+      var bad = diff != null && diff >= 15;
+      var red = 'color:#cf222e;font-weight:700';
+      var cS = bad ? '<span style="' + red + '">' + esc(s.sample) + '</span>' : esc(s.sample);
+      var cY = s.yield == null ? '—' : (bad ? '<span style="' + red + '">' + pct(s.yield) + '</span>' : pct(s.yield));
+      return [esc(s.order), esc(s.pn), cS, cY, esc(s.last || '—'), esc(s.note || '')];
     });
     $('bake-sample').innerHTML = '<div class="panel-title">每个工单：抽测 vs 实测（共 ' + D.sample.length + ' 个）</div>' +
       (spRows.length ? table(['工单', 'PN', '抽测良率', '实测良率', '最后测试日', '备注'], spRows) : '<div class="empty-hint">先导入烘烤记录表</div>') +
