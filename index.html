@@ -12708,7 +12708,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
         }
         if (is02) return;
         var v = num(raw);
-        if (v === null || v === 0) return;
+        if (v === null) return;
         ev.push({ from: col.pos, delta: v, to: col.pos + v, oven: col.pos, band: col.pos, lab: col.label, hashed: false });
       });
       if (!ev.length && !pn) continue;
@@ -12732,7 +12732,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
         var p = byPn.get(pk) || { pn: pk, ovens: new Map(), ev: 0, amp: 0, sheet: r.sheet };
         var po = p.ovens.get(x.to) || 0; p.ovens.set(x.to, po + 1); p.ev++; p.amp += Math.abs(x.delta);
         var dm0 = p.deltas || (p.deltas = new Map()); dm0.set(x.delta, (dm0.get(x.delta) || 0) + 1);
-        if (x.delta) { var db = p.dband || (p.dband = new Map()); var bd = db.get(x.band) || new Map(); bd.set(x.delta, (bd.get(x.delta) || 0) + 1); db.set(x.band, bd); }
+        var db = p.dband || (p.dband = new Map()); var bd = db.get(x.band) || new Map(); bd.set(x.delta, (bd.get(x.delta) || 0) + 1); db.set(x.band, bd);
         var bm0 = p.bands || (p.bands = new Map());
         var pl = p.labs || (p.labs = {}); if (!pl[x.band]) pl[x.band] = x.lab || '';
         var bm1 = bm0.get(x.band) || new Map(); bm1.set(x.oven, (bm1.get(x.oven) || 0) + 1); bm0.set(x.band, bm1);
