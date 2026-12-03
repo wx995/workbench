@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.2</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.3</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1664,7 +1664,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.14.2';
+const VERSION = 'v1.14.3';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -12755,11 +12755,12 @@ document.addEventListener('DOMContentLoaded', dualInit);
     D.sample = buildSample();
   }
 
-  // 抽测（异常工单记录）vs 实测
+  // 抽测 vs 实测：以烘烤记录里的全部工单为准
   function buildSample() {
-    var out = [];
     var rec = [];
     try { rec = (JSON.parse(localStorage.getItem('wb-wo-records') || '{}').records) || []; } catch (e) { rec = []; }
+    var recMap = new Map();
+    rec.forEach(function (r) { recMap.set(String(r.order || '').trim(), r); });
     var yd = (typeof state !== 'undefined' && state.yieldData) ? state.yieldData : null;
     var map = new Map();
     if (yd && yd.rows) {
@@ -12771,11 +12772,19 @@ document.addEventListener('DOMContentLoaded', dualInit);
         map.set(o, x);
       });
     }
-    rec.forEach(function (r) {
-      var x = map.get(String(r.order || '').trim());
+    var seen = new Set(), out = [];
+    D.rows.filter(function (r) { return r.mode === (typeof D.mode !== 'undefined' ? D.mode : 'std'); }).forEach(function (r) {
+      var o = String(r.order || '').trim();
+      if (!o || seen.has(o)) return;
+      seen.add(o);
+      var x = map.get(o) || null;
+      var rc = recMap.get(o) || null;
       out.push({
-        order: r.order, pn: r.pn, sample: r.sample,
-        yield: x && x.t ? x.ok / x.t : null, last: x ? x.last : '', fresh: x ? x.last : '未找到'
+        order: o, pn: r.pn, furnace: r.furnace,
+        sample: rc ? rc.sample : '—',
+        yield: x && x.t ? x.ok / x.t : null,
+        last: x ? x.last : '',
+        note: x ? (rc ? '' : '未登记抽测') : '良率表无此工单'
       });
     });
     return out;
@@ -12893,10 +12902,10 @@ document.addEventListener('DOMContentLoaded', dualInit);
       (anRows.length ? table(['工单', 'PN', '炉号', '烘烤次数', '加减档次数', '最常见', '最大幅度', '涉及烤箱'], anRows) : '<div class="empty-hint">没有达到阈值的工单</div>');
 
     var spRows = D.sample.map(function (s) {
-      return [esc(s.order), esc(s.pn), esc(s.sample), s.yield == null ? '—' : pct(s.yield), esc(s.last || '—'), esc(s.fresh || '')];
+      return [esc(s.order), esc(s.pn), esc(s.sample), s.yield == null ? '—' : pct(s.yield), esc(s.last || '—'), esc(s.note || '')];
     });
-    $('bake-sample').innerHTML = '<div class="panel-title">抽测（异常工单记录）vs 实测</div>' +
-      (spRows.length ? table(['工单', 'PN', '抽测结果', '实测良率', '最后测试日', '备注'], spRows) : '<div class="empty-hint">异常工单记录里还没有数据</div>') +
+    $('bake-sample').innerHTML = '<div class="panel-title">每个工单：抽测 vs 实测（共 ' + D.sample.length + ' 个）</div>' +
+      (spRows.length ? table(['工单', 'PN', '抽测结果', '实测良率', '最后测试日', '备注'], spRows) : '<div class="empty-hint">先导入烘烤记录表</div>') +
       '<div class="box-note">实测可能滞后：最后测试日接近今天的工单，结论仅供参考。</div>';
       if (D.mode === '02') { $('bake-oven').innerHTML = ''; $('bake-anom').innerHTML = ''; }
   }
