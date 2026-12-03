@@ -12709,7 +12709,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
         if (is02) return;
         var v = num(raw);
         if (v === null || v === 0) return;
-        ev.push({ from: col.pos, delta: v, to: col.pos + v, oven: col.pos + v, band: col.pos + v, lab: col.label, hashed: false });
+        ev.push({ from: col.pos, delta: v, to: col.pos + v, oven: col.pos, band: col.pos, lab: col.label, hashed: false });
       });
       if (!ev.length && !pn) continue;
       D.rows.push({ sheet: sheetName, mode: /0\.2/.test(sheetName) ? '02' : 'std', order: order, pn: pn, furnace: furnace, bake: bake, ev: ev });
