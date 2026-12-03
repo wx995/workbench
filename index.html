@@ -12834,18 +12834,24 @@ document.addEventListener('DOMContentLoaded', dualInit);
     if (!p) p = { bands: new Map(), dband: new Map(), deltas: new Map(), labs: {}, ev: 0, amp: null };
     var _pnSel = cur;
     if (D.mode === '02') {
-      var pnHead2 = ['最常用烤箱'].concat(bandList.map(function (b) {
-        return '第' + b + '档<br><span style="font-weight:400;font-size:10px">' + esc((D.sheetLabels[p.sheet] || {})[b] || '') + '</span>';
-      }));
-      var row2 = bandList.map(function (b) {
-        var m = p.bands.get(b); if (!m) return '—';
-        var top = Array.from(m.entries()).sort(function (x, y) { return y[1] - x[1]; })[0];
-        return '<b>' + top[0] + '#</b>(' + top[1] + ')';
+      var oset = new Set();
+      bandList.forEach(function (b) {
+        var m = p.bands ? p.bands.get(b) : null;
+        if (m) m.forEach(function (v, o) { oset.add(o); });
+      });
+      var olist = Array.from(oset).sort(function (a, b) { return a - b; });
+      var pnHead2 = ['档位', '范围'].concat(olist.map(function (o) { return o + '#'; })).concat(['合计']);
+      var pnRows2 = bandList.map(function (b) {
+        var m = (p.bands && p.bands.get(b)) || new Map();
+        var total = 0;
+        var mx = 0; m.forEach(function (v) { if (v > mx) mx = v; });
+        var cells = olist.map(function (o) { var v = m.get(o) || 0; total += v; if (!v) return ''; return v === mx ? '<b style="color:#0969da">' + v + '</b>' : String(v); });
+        return ['第' + b + '档', (D.sheetLabels[p.sheet] || {})[b] || ''].concat(cells).concat([total || '']);
       });
       $('bake-pn').innerHTML = '<div class="panel-title">' +
         '<select id="bake-pn-sel" class="sel-sm" style="margin-right:10px">' + opts + '</select>' +
-        '每个档位最常用的烤箱</div>' +
-        table(pnHead2, [row2]);
+        '每个档位里各烤箱（X#）出现的次数</div>' +
+        table(pnHead2, pnRows2);
     } else {
       var dset = new Set();
       bandList.forEach(function (b) {
