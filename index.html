@@ -12728,7 +12728,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
         o.n++; o.amp += Math.abs(x.delta); o.max = Math.max(o.max, Math.abs(x.delta));
         var od = o.deltas || (o.deltas = new Map()); od.set(x.delta, (od.get(x.delta) || 0) + 1);
         byOven.set(x.to, o);
-        var pk = String(r.pn || '').trim();
+        var pk = (D.mode === 'std') ? String(r.pn || '').split('-').slice(0, 3).join('-') : String(r.pn || '').trim();
         var p = byPn.get(pk) || { pn: pk, ovens: new Map(), ev: 0, amp: 0, sheet: r.sheet };
         var po = p.ovens.get(x.to) || 0; p.ovens.set(x.to, po + 1); p.ev++; p.amp += Math.abs(x.delta);
         var dm0 = p.deltas || (p.deltas = new Map()); dm0.set(x.delta, (dm0.get(x.delta) || 0) + 1);
