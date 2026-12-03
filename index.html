@@ -12723,8 +12723,10 @@ document.addEventListener('DOMContentLoaded', dualInit);
       e.pn = e.pn || r.pn; e.furnace = e.furnace || r.furnace; e.bakes.add(r.bake);
       r.ev.forEach(function (x) {
         e.ev++; e.sum += Math.abs(x.delta); e.max = Math.max(e.max, Math.abs(x.delta)); e.ovens.add(x.to);
+        var ed = e.deltas || (e.deltas = new Map()); ed.set(x.delta, (ed.get(x.delta) || 0) + 1);
         var o = byOven.get(x.to) || { no: x.to, n: 0, amp: 0, max: 0 };
         o.n++; o.amp += Math.abs(x.delta); o.max = Math.max(o.max, Math.abs(x.delta));
+        var od = o.deltas || (o.deltas = new Map()); od.set(x.delta, (od.get(x.delta) || 0) + 1);
         byOven.set(x.to, o);
         var pk = (D.mode === 'std') ? String(r.pn || '').split('-').slice(0, 2).join('-') : r.pn;
         var p = byPn.get(pk) || { pn: pk, ovens: new Map(), ev: 0, amp: 0, sheet: r.sheet };
@@ -12742,11 +12744,12 @@ document.addEventListener('DOMContentLoaded', dualInit);
       return { pn: p.pn, sheet: p.sheet, best: arr.length ? arr[0][0] : null, bestN: arr.length ? arr[0][1] : 0, ev: p.ev, amp: p.ev ? p.amp / p.ev : null, top: arr.slice(0, 3), bands: p.bands || new Map(), labs: p.labs || {}, deltas: p.deltas || new Map() };
     }).sort(function (a, b) { return b.ev - a.ev; });
     D.oven = Array.from(byOven.values()).sort(function (a, b) { return (b.n * (b.amp / b.n + 1)) - (a.n * (a.amp / a.n + 1)); })
-      .map(function (o) { return { no: o.no, n: o.n, avg: o.n ? o.amp / o.n : null, max: o.max }; });
+      .map(function (o) { return { no: o.no, n: o.n, avg: o.n ? o.amp / o.n : null, max: o.max, deltas: o.deltas || new Map() }; });
     D.anom = Array.from(byOrder.values()).filter(function (e) {
       return e.ev >= 5 || (e.ev && e.sum / e.ev >= 1.5) || e.max >= 3;
     }).map(function (e) {
-      return { order: e.order, pn: e.pn, furnace: e.furnace, ev: e.ev, avg: e.ev ? e.sum / e.ev : 0, max: e.max, bakes: e.bakes.size, ovens: Array.from(e.ovens).sort(function (a, b) { return a - b; }).join(',') };
+      var _dd = Array.from((e.deltas || new Map()).entries()).filter(function (d) { return d[0] !== 0; }).sort(function (a, b) { return b[1] - a[1]; });
+      return { order: e.order, pn: e.pn, furnace: e.furnace, ev: e.ev, avg: e.ev ? e.sum / e.ev : 0, max: e.max, top: _dd.length ? (_dd[0][0] > 0 ? '+' : '') + _dd[0][0] + '(' + _dd[0][1] + ')' : '—', bakes: e.bakes.size, ovens: Array.from(e.ovens).sort(function (a, b) { return a - b; }).join(',') };
     }).sort(function (a, b) { return (b.ev * (b.avg + 1)) - (a.ev * (a.avg + 1)); });
     D.sample = buildSample();
   }
@@ -12823,17 +12826,19 @@ document.addEventListener('DOMContentLoaded', dualInit);
 
     var ovRows = D.oven.map(function (o, i) {
       var bad = (o.n >= 8 && o.avg >= 1.3) || o.max >= 4;
-      return [i + 1, '<b>' + o.no + '#</b>', o.n, o.avg == null ? '—' : o.avg.toFixed(2), o.max,
+      var dd = Array.from((o.deltas || new Map()).entries()).filter(function (d) { return d[0] !== 0; }).sort(function (a, b) { return b[1] - a[1]; });
+      var td = dd.length ? (dd[0][0] > 0 ? '+' : '') + dd[0][0] + '(' + dd[0][1] + ')' : '—';
+      return [i + 1, '<b>' + o.no + '#</b>', o.n, td, o.max,
         bad ? '<span style="color:#cf222e">异常</span>' : '正常'];
     });
     $('bake-oven').innerHTML = '<div class="panel-title">烤箱体检（次数 × 幅度）</div>' +
-      table(['#', '烤箱', '加减档次数', '平均幅度', '最大幅度', '判定'], ovRows);
+      table(['#', '烤箱', '加减档次数', '最常见', '最大幅度', '判定'], ovRows);
 
     var anRows = D.anom.map(function (a) {
-      return [esc(a.order), esc(a.pn), esc(a.furnace), a.bakes, a.ev, a.avg.toFixed(2), a.max, esc(a.ovens)];
+      return [esc(a.order), esc(a.pn), esc(a.furnace), a.bakes, a.ev, esc(a.top), a.max, esc(a.ovens)];
     });
     $('bake-anom').innerHTML = '<div class="panel-title">大批量大跳档工单（≥5 次 或 平均≥1.5 或 单次≥3）· ' + D.anom.length + ' 个</div>' +
-      (anRows.length ? table(['工单', 'PN', '炉号', '烘烤次数', '加减档次数', '平均幅度', '最大幅度', '涉及烤箱'], anRows) : '<div class="empty-hint">没有达到阈值的工单</div>');
+      (anRows.length ? table(['工单', 'PN', '炉号', '烘烤次数', '加减档次数', '最常见', '最大幅度', '涉及烤箱'], anRows) : '<div class="empty-hint">没有达到阈值的工单</div>');
 
     var spRows = D.sample.map(function (s) {
       return [esc(s.order), esc(s.pn), esc(s.sample), s.yield == null ? '—' : pct(s.yield), esc(s.last || '—'), esc(s.fresh || '')];
