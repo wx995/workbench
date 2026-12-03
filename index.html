@@ -12700,7 +12700,8 @@ document.addEventListener('DOMContentLoaded', dualInit);
         var raw = row[col.idx];
         var txt = String(raw == null ? '' : raw).trim();
         if (!txt) return;
-        if (/^\d+\s*[#＃]$/.test(txt)) { ev.push({ from: col.pos, delta: 0, to: col.pos, oven: col.pos, band: col.pos, lab: col.label, hashed: true }); return; }
+        if (/^\d+\s*[#＃]$/.test(txt)) { ev.push({ from: col.pos, delta: 0, to: col.pos, oven: Number(txt.replace(/[^0-9]/g, '')), band: col.pos, lab: col.label, hashed: true }); return; }
+        return; // 数字是加减档数，不参与档位统计
         var v = num(raw);
         if (v === null || v === 0) return;
         ev.push({ from: col.pos, delta: v, to: col.pos + v, oven: col.pos + v, band: col.pos + v, lab: col.label, hashed: false });
