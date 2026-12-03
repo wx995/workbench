@@ -12728,7 +12728,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
         o.n++; o.amp += Math.abs(x.delta); o.max = Math.max(o.max, Math.abs(x.delta));
         var od = o.deltas || (o.deltas = new Map()); od.set(x.delta, (od.get(x.delta) || 0) + 1);
         byOven.set(x.to, o);
-        var pk = (D.mode === 'std') ? String(r.pn || '').split('-').slice(0, 2).join('-') : r.pn;
+        var pk = String(r.pn || '').trim();
         var p = byPn.get(pk) || { pn: pk, ovens: new Map(), ev: 0, amp: 0, sheet: r.sheet };
         var po = p.ovens.get(x.to) || 0; p.ovens.set(x.to, po + 1); p.ev++; p.amp += Math.abs(x.delta);
         var dm0 = p.deltas || (p.deltas = new Map()); dm0.set(x.delta, (dm0.get(x.delta) || 0) + 1);
@@ -12800,11 +12800,38 @@ document.addEventListener('DOMContentLoaded', dualInit);
     var bandList = Array.from(bandSet).filter(function (b) { return b >= 1 && b <= maxBand; }).sort(function (a, b) { return a - b; });
     if (D.mode === 'std') { bandList = []; for (var bi = 1; bi <= 22; bi++) bandList.push(bi); }
     var cur = $('bake-pn-sel') ? $('bake-pn-sel').value : '';
-    if (!cur || !D.pn.some(function (p) { return p.pn === cur; })) cur = D.pn.length ? D.pn[0].pn : '';
-    var opts = D.pn.map(function (p) {
-      return '<option value="' + esc(p.pn) + '"' + (p.pn === cur ? ' selected' : '') + '>' + esc(p.pn || '（空）') + '</option>';
+    var allPn = D.pn.map(function (x) { return x.pn; });
+    var prefixes = [];
+    allPn.forEach(function (x) { var f = String(x || '').split('-').slice(0, 2).join('-'); if (f && prefixes.indexOf(f) < 0) prefixes.push(f); });
+    if (!cur || (prefixes.indexOf(cur) < 0 && allPn.indexOf(cur) < 0)) cur = prefixes[0] || (allPn[0] || '');
+    var opts = prefixes.map(function (f) {
+      return '<option value="' + esc(f) + '"' + (f === cur ? ' selected' : '') + '>' + esc(f) + '（全部）</option>';
+    }).join('') + allPn.map(function (x) {
+      return '<option value="' + esc(x) + '"' + (x === cur ? ' selected' : '') + '>' + esc(x) + '</option>';
     }).join('');
-    var p = D.pn.find(function (x) { return x.pn === cur; }) || { bands: new Map(), labs: {}, ev: 0, amp: null };
+    var p = null;
+    if (allPn.indexOf(cur) >= 0) {
+      p = D.pn.find(function (x) { return x.pn === cur; });
+    } else {
+      var merged = { pn: cur, bands: new Map(), dband: new Map(), deltas: new Map(), labs: {}, ev: 0, amp: 0, sheet: (D.pn[0] || {}).sheet };
+      D.pn.filter(function (x) { return String(x.pn || '').indexOf(cur + '-') === 0 || x.pn === cur; }).forEach(function (x) {
+        x.bands.forEach(function (m, k) {
+          var t = merged.bands.get(k) || new Map();
+          m.forEach(function (v, o) { t.set(o, (t.get(o) || 0) + v); });
+          merged.bands.set(k, t);
+        });
+        (x.dband || new Map()).forEach(function (m, k) {
+          var t = merged.dband.get(k) || new Map();
+          m.forEach(function (v, d) { t.set(d, (t.get(d) || 0) + v); });
+          merged.dband.set(k, t);
+        });
+        (x.deltas || new Map()).forEach(function (v, d) { merged.deltas.set(d, (merged.deltas.get(d) || 0) + v); });
+        Object.keys(x.labs || {}).forEach(function (k) { if (!merged.labs[k]) merged.labs[k] = x.labs[k]; });
+        merged.ev += x.ev || 0;
+      });
+      p = merged;
+    }
+    if (!p) p = { bands: new Map(), dband: new Map(), deltas: new Map(), labs: {}, ev: 0, amp: null };
     var _pnSel = cur;
     var dset = new Set();
     bandList.forEach(function (b) {
