@@ -12700,10 +12700,10 @@ document.addEventListener('DOMContentLoaded', dualInit);
         var raw = row[col.idx];
         var txt = String(raw == null ? '' : raw).trim();
         if (!txt) return;
-        if (/^\d+\s*[#＃]$/.test(txt)) { ev.push({ from: col.no, delta: 0, to: col.no, oven: col.no, band: col.pos, lab: col.label, hashed: true }); return; }
+        if (/^\d+\s*[#＃]$/.test(txt)) { ev.push({ from: col.pos, delta: 0, to: col.pos, oven: col.pos, band: col.pos, lab: col.label, hashed: true }); return; }
         var v = num(raw);
         if (v === null || v === 0) return;
-        ev.push({ from: col.no, delta: v, to: col.no + v, oven: col.no, band: col.pos + v, lab: col.label, hashed: false });
+        ev.push({ from: col.pos, delta: v, to: col.pos + v, oven: col.pos + v, band: col.pos + v, lab: col.label, hashed: false });
       });
       if (!ev.length && !pn) continue;
       D.rows.push({ sheet: sheetName, order: order, pn: pn, furnace: furnace, bake: bake, ev: ev });
