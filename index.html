@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.4</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.5</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1664,7 +1664,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.14.4';
+const VERSION = 'v1.14.5';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -12762,10 +12762,14 @@ document.addEventListener('DOMContentLoaded', dualInit);
     var recMap = new Map();
     rec.forEach(function (r) { recMap.set(String(r.order || '').trim(), r); });
     var yd = (typeof state !== 'undefined' && state.yieldData) ? state.yieldData : null;
-    var map = new Map();
+    var map = new Map(), mapAll = new Map();
     if (yd && yd.rows) {
       yd.rows.forEach(function (r) {
         var o = String(r.工单 || '').trim(); if (!o) return;
+        var a = mapAll.get(o) || { t: 0, ok: 0, last: '' };
+        a.t += r.总数 || 0; a.ok += r.良品 || 0;
+        if (r.date > a.last) a.last = r.date;
+        mapAll.set(o, a);
         if (typeof bakeKeyLoose === 'function' && bakeKeyLoose(r.烘烤次数) !== '1HT') return;
         var x = map.get(o) || { t: 0, ok: 0, last: '' };
         x.t += r.总数 || 0; x.ok += r.良品 || 0;
@@ -12779,13 +12783,19 @@ document.addEventListener('DOMContentLoaded', dualInit);
       if (!o || seen.has(o)) return;
       seen.add(o);
       var x = map.get(o) || null;
+      var all = mapAll.get(o) || null;
+      if (!x && all && all.t) x = all;
       var rc = recMap.get(o) || null;
+      var note = '';
+      if (!x || !x.t) note = all ? '该工单无 1HT 数据' : '良率表无此工单';
+      else if (!map.get(o) && all && all.t) note = '无 1HT，按全部烘烤次数';
+      if (!note && !rc) note = '未登记抽测';
       out.push({
         order: o, pn: r.pn, furnace: r.furnace,
         sample: rc ? rc.sample : '—',
         yield: x && x.t ? x.ok / x.t : null,
         last: x ? x.last : '',
-        note: x ? (rc ? '' : '未登记抽测') : '良率表无此工单'
+        note: note
       });
     });
     return out;
