@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.10</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.11</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1664,7 +1664,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.14.10';
+const VERSION = 'v1.14.11';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -10033,7 +10033,7 @@ function renderOverall() {
       const delta = ov.deltaPp;
       kpi.innerHTML =
         card('总体良率（1HT后）', fmtPct(ov.rate, 1), '1HT及以后良品 / 1HT 总数', ov.rate >= 0.9 ? 'ok' : ov.rate >= 0.7 ? 'warn' : 'bad')
-        + card('1HT 良率', ov.onehtRate === null ? '—' : fmtPct(ov.onehtRate, 1), '1HT 良品 / 1HT 总数', 'accent')
+        + card('1HT 良率', ov.onehtRate === null ? '无' : fmtPct(ov.onehtRate, 1), '1HT 良品 / 1HT 总数', 'accent')
         + card('差值', delta === null ? '—' : `${delta >= 0 ? '+' : ''}${round(delta, 1)} pp`, '总体（1HT后） − 1HT', delta >= 0 ? 'ok' : 'warn')
         + card('1HT 以后良品', ov.numerator.toLocaleString(), '1HT + 2HT + … 良品合计')
         + card('1HT 总数', ov.denominator.toLocaleString(), '总体良率分母')
@@ -10056,7 +10056,7 @@ function renderOverall() {
           if (!f) return '';
           return `<b>${esc(f.furnace)}</b><br>PN：${esc(f.pn || '—')}` +
             `<br>1HT以后良率：<b>${fmtPct(f.rate, 1)}</b>（1HT及以后良品 ${f.postGood.toLocaleString()} / 1HT ${f.onehtTotal.toLocaleString()}）` +
-            `<br>1HT 良率：<b>${f.onehtRate === null ? '—' : fmtPct(f.onehtRate, 1)}</b>（${f.onehtGood.toLocaleString()} / ${f.onehtTotal.toLocaleString()}）` +
+            `<br>1HT 良率：<b>${f.onehtRate === null ? '无' : fmtPct(f.onehtRate, 1)}</b>（${f.onehtGood.toLocaleString()} / ${f.onehtTotal.toLocaleString()}）` +
             `<br>差值：${f.deltaPp === null ? '—' : (f.deltaPp >= 0 ? '+' : '') + round(f.deltaPp, 1) + ' pp'}`;
         }
       },
@@ -10078,7 +10078,7 @@ function renderOverall() {
         }
       ]
     });
-    if (noteTop) noteTop.textContent = `${pn || '全部 PN'} · ${state.overallFurnaces.length ? state.overallFurnaces.join('/') : '全部炉号'} · 1HT后 ${fmtPct(ov.rate, 1)} vs 1HT ${ov.onehtRate === null ? '—' : fmtPct(ov.onehtRate, 1)}`;
+    if (noteTop) noteTop.textContent = `${pn || '全部 PN'} · ${state.overallFurnaces.length ? state.overallFurnaces.join('/') : '全部炉号'} · 1HT后 ${fmtPct(ov.rate, 1)} vs 1HT ${ov.onehtRate === null ? '无' : fmtPct(ov.onehtRate, 1)}`;
   } else {
     showEmpty('overall-chart', '当前筛选下没有成熟炉号（最高≥3HT 或距结束≥14天）。');
     if (noteTop) noteTop.textContent = '没有可纳入的成熟炉号';
@@ -10093,7 +10093,7 @@ function renderOverall() {
         <td class="mono">${esc(f.furnace)}</td>
         <td class="mono">${esc(f.pn || '—')}</td>
         <td class="num">${fmtPct(f.rate, 2)}</td>
-        <td class="num">${f.onehtRate === null ? '—' : fmtPct(f.onehtRate, 2)}</td>
+        <td class="num">${f.onehtRate === null ? '无' : fmtPct(f.onehtRate, 2)}</td>
         <td class="num">${f.deltaPp === null ? '—' : (f.deltaPp >= 0 ? '+' : '') + round(f.deltaPp, 1) + ' pp'}</td>
         <td class="num">${f.postGood.toLocaleString()}</td>
         <td class="num">${f.onehtTotal.toLocaleString()}</td>
@@ -10103,7 +10103,7 @@ function renderOverall() {
         <table class="tbl">
           <thead><tr><th class="num">#</th><th>炉号</th><th>PN</th><th class="num">1HT后良率</th><th class="num">1HT 良率</th><th class="num">差值</th><th class="num">1HT以后良品</th><th class="num">1HT 总数</th><th class="num">1HT 良品</th></tr></thead>
           <tbody>${body}</tbody>
-          <tfoot><tr><th colspan="3">合计</th><th class="num">${fmtPct(ov.rate, 2)}</th><th class="num">${ov.onehtRate === null ? '—' : fmtPct(ov.onehtRate, 2)}</th><th class="num">${ov.deltaPp === null ? '—' : (ov.deltaPp >= 0 ? '+' : '') + round(ov.deltaPp, 1) + ' pp'}</th><th class="num">${ov.numerator.toLocaleString()}</th><th class="num">${ov.denominator.toLocaleString()}</th><th class="num">${ov.onehtNumerator.toLocaleString()}</th></tr></tfoot>
+          <tfoot><tr><th colspan="3">合计</th><th class="num">${fmtPct(ov.rate, 2)}</th><th class="num">${ov.onehtRate === null ? '无' : fmtPct(ov.onehtRate, 2)}</th><th class="num">${ov.deltaPp === null ? '—' : (ov.deltaPp >= 0 ? '+' : '') + round(ov.deltaPp, 1) + ' pp'}</th><th class="num">${ov.numerator.toLocaleString()}</th><th class="num">${ov.denominator.toLocaleString()}</th><th class="num">${ov.onehtNumerator.toLocaleString()}</th></tr></tfoot>
         </table>
       </div>`;
     }
@@ -10116,7 +10116,7 @@ function renderOverall() {
         (ov.overCap ? `；${ov.overCap} 个炉号因 1HT以后良品 > 1HT 总数被排除` : '') + '。';
     } else {
       note.innerHTML = `<b>口径</b>：总体（1HT后） = 1HT及以后良品 ${ov.numerator.toLocaleString()} / 1HT 总数 ${ov.denominator.toLocaleString()} = <b>${fmtPct(ov.rate, 1)}</b>；` +
-        `1HT = 1HT 良品 ${ov.onehtNumerator.toLocaleString()} / 1HT 总数 ${ov.onehtDenominator.toLocaleString()} = <b>${ov.onehtRate === null ? '—' : fmtPct(ov.onehtRate, 1)}</b>；` +
+        `1HT = 1HT 良品 ${ov.onehtNumerator.toLocaleString()} / 1HT 总数 ${ov.onehtDenominator.toLocaleString()} = <b>${ov.onehtRate === null ? '无' : fmtPct(ov.onehtRate, 1)}</b>；` +
         `差值 ${ov.deltaPp === null ? '—' : (ov.deltaPp >= 0 ? '+' : '') + round(ov.deltaPp, 1) + ' pp'}（= 2HT及以后追回的良品 / 1HT 总数）。` +
         ` 两者分母相同（1HT 总数），差值表示 1HT 之后继续烘烤额外追回了多少个百分点。` +
         ` 纳入 ${ov.furnaceCount} 个成熟炉号；日期只决定纳入哪些炉号，纳入后按该炉号全周期累计。` +
@@ -12357,7 +12357,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
 
     const cardHtml = x => {
       const c = x.cur;
-      const main = c.onehtRate === null ? '—' : fmtPct(c.onehtRate, 1);
+      const main = c.onehtRate === null ? '无' : fmtPct(c.onehtRate, 1);
       const dTag = x.dOneht === null ? '' : `<span class="dash-d ${dCls(x.dOneht, true)}">${dText(x.dOneht)}</span>`;
       const row = (label, val, delta, goodUp) => `
         <div class="dash-row"><span class="k">${label}</span><span class="v">${val}</span>
@@ -12922,7 +12922,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
       var bad = diff != null && diff >= gapTh;
       var red = 'color:#cf222e;font-weight:700';
       var cS = bad ? '<span style="' + red + '">' + esc(s.sample) + '</span>' : esc(s.sample);
-      var cY = s.yield == null ? '—' : (bad ? '<span style="' + red + '">' + pct(s.yield) + '</span>' : pct(s.yield));
+      var cY = s.yield == null ? '无' : (bad ? '<span style="' + red + '">' + pct(s.yield) + '</span>' : pct(s.yield));
       return [esc(s.order), esc(s.pn), cS, cY, esc(s.last || '—'), esc(s.note || '')];
     });
     $('bake-sample').innerHTML = '<div class="panel-title">每个工单：抽测 vs 实测（共 ' + D.sample.length + ' 个）　标红阈值 <input type="number" id="bake-gap-th" min="0" max="100" step="1" style="width:60px" value="' + gapTh + '"> pp</div>' +
