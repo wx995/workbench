@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.31</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.33</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1664,7 +1664,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.14.31';
+const VERSION = 'v1.14.33';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -12953,7 +12953,15 @@ document.addEventListener('DOMContentLoaded', dualInit);
       var cY = s.yield == null ? '无' : (bad ? '<span style="' + red + '">' + pct(s.yield) + '</span>' : pct(s.yield));
       return [esc(s.order), esc(s.pn), cS, cY, esc(s.last || '—'), esc(s.note || '')];
     });
-    $('bake-sample').innerHTML = '<div class="panel-title">PN <input type="text" id="bake-sample-pn" class="sel-sm" style="width:190px;margin-right:4px" placeholder="输入 PN，逗号分隔多个" value="' + esc(spCur) + '">' +
+    $('bake-sample').innerHTML = '<div class="filter-item" style="margin:0 0 8px">' +
+        '<label>PN（输入，逗号分隔，支持包含）</label>' +
+        '<input type="text" id="bake-sample-pn" class="inp-sm" style="width:220px" placeholder="如 90-20-0027" value="' + esc(spCur) + '">' +
+        '<div class="pn-chips" id="bake-sample-chips">' + COMMON_PNS.map(function (x) {
+          var on = spCur.split(/[,，\\s]+/).filter(Boolean).indexOf(x) >= 0;
+          return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-sample-pn="' + esc(x) + '">' + esc(x) + '</button>';
+        }).join('') + '</div>' +
+        '<span class="val">点常用 PN 可多选</span>' +
+        '</div>' +
         '每个工单：抽测 vs 实测（共 ' + spList.length + ' 个）　标红阈值 <input type="number" id="bake-gap-th" min="0" max="100" step="1" style="width:60px" value="' + gapTh + '"> pp' +
         '　<button type="button" class="btn btn-sm" id="bake-sample-export">导出 Excel</button>' +
         ' <button type="button" class="btn btn-sm" id="bake-sample-export-html">导出 HTML</button></div>' +
@@ -13077,6 +13085,19 @@ document.addEventListener('DOMContentLoaded', dualInit);
     var msel = $('bake-mode'); if (msel) msel.addEventListener('change', render);
     var smp = $('bake-sample');
     if (smp) smp.addEventListener('click', function (e) {
+      var chipEl = e.target && e.target.closest ? e.target.closest('[data-sample-pn]') : null;
+      if (chipEl) {
+        if (e.__chDone) return;
+        e.__chDone = true;
+        var v = chipEl.dataset.samplePn;
+        var cur = String(D.samplePn || '').split(/[,，\s]+/).filter(Boolean);
+        var i = cur.indexOf(v);
+        if (i >= 0) cur.splice(i, 1); else cur.push(v);
+        D.samplePn = cur.join(',');
+        var pin = $('bake-sample-pn'); if (pin) pin.value = D.samplePn;
+        render();
+        return;
+      }
       if (e.target && e.target.id === 'bake-sample-export') exportSample();
       if (e.target && e.target.id === 'bake-sample-export-html') exportSampleHtml();
 
