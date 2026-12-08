@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.20</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.22</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1664,7 +1664,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.14.20';
+const VERSION = 'v1.14.22';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -12939,6 +12939,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
       if (!spCur) return true;
       return String(s.pn || '').indexOf(spCur) === 0;
     });
+    D.sampleView = spList;
     var spRows = spList.map(function (s) {
       var sp = parseFloat(String(s.sample || '').replace('%', ''));
       var yv = s.yield == null ? null : s.yield * 100;
@@ -12951,7 +12952,9 @@ document.addEventListener('DOMContentLoaded', dualInit);
     });
     $('bake-sample').innerHTML = '<div class="panel-title">PN <select id="bake-sample-pn" class="sel-sm" style="margin-right:10px"><option value="">全部（' + D.sample.length + ' 单）</option>' +
         pnSet.map(function (x) { return '<option value="' + esc(x) + '"' + (x === spCur ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') +
-        '</select>每个工单：抽测 vs 实测（共 ' + spList.length + ' 个）　标红阈值 <input type="number" id="bake-gap-th" min="0" max="100" step="1" style="width:60px" value="' + gapTh + '"> pp</div>' +
+        '</select>每个工单：抽测 vs 实测（共 ' + spList.length + ' 个）　标红阈值 <input type="number" id="bake-gap-th" min="0" max="100" step="1" style="width:60px" value="' + gapTh + '"> pp' +
+        '　<button type="button" class="btn btn-sm" id="bake-sample-export">导出 Excel</button>' +
+        ' <button type="button" class="btn btn-sm" id="bake-sample-export-html">导出 HTML</button></div>' +
       (spRows.length ? table(['工单', 'PN', '抽测良率', '实测良率', '最后测试日', '备注'], spRows) : '<div class="empty-hint">先导入烘烤记录表</div>') +
       '<div class="box-note">实测可能滞后：最后测试日接近今天的工单，结论仅供参考。</div>';
       if (D.mode === '02') { $('bake-oven').innerHTML = ''; $('bake-anom').innerHTML = ''; }
@@ -12969,6 +12972,65 @@ document.addEventListener('DOMContentLoaded', dualInit);
       } catch (e) { $('bake-status').textContent = '解析失败：' + (e.message || e); }
     };
     fr.readAsArrayBuffer(file);
+  }
+
+  function exportSample() {
+    var list = D.sampleView || D.sample || [];
+    if (!list.length) { try { toast('没有可导出的工单', 'warn'); } catch (e) {} return; }
+    var th = (function () { var v = Number(localStorage.getItem('wb-bake-gap')); return (isFinite(v) && v > 0) ? v : 15; })();
+    var aoa = [['工单', 'PN', '抽测良率', '实测良率', '差值(实测-抽测)', '是否超阈值', '最后测试日', '备注']];
+    list.forEach(function (s) {
+      var sp = parseFloat(String(s.sample || '').replace('%', ''));
+      var yv = s.yield == null ? null : s.yield * 100;
+      var diff = (isFinite(sp) && yv != null) ? (yv - sp) : null;
+      aoa.push([
+        s.order, s.pn, s.sample || '',
+        s.yield == null ? '无' : (yv.toFixed(1) + '%'),
+        diff == null ? '' : ((diff >= 0 ? '+' : '') + diff.toFixed(1) + ' pp'),
+        diff == null ? '' : (Math.abs(diff) >= th ? '是' : ''),
+        s.last || '', s.note || ''
+      ]);
+    });
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '抽测对照');
+    var note = XLSX.utils.aoa_to_sheet([
+      ['项目', '值'],
+      ['标红阈值', th + ' pp'],
+      ['工单数', list.length],
+      ['导出时间', new Date().toLocaleString()]
+    ]);
+    XLSX.utils.book_append_sheet(wb, note, '说明');
+    XLSX.writeFile(wb, '抽测对照_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+  }
+
+  function exportSampleHtml() {
+    var list = D.sampleView || D.sample || [];
+    if (!list.length) { try { toast('没有可导出的工单', 'warn'); } catch (e) {} return; }
+    var th = (function () { var v = Number(localStorage.getItem('wb-bake-gap')); return (isFinite(v) && v > 0) ? v : 15; })();
+    var rows = list.map(function (s) {
+      var sp = parseFloat(String(s.sample || '').replace('%', ''));
+      var yv = s.yield == null ? null : s.yield * 100;
+      var diff = (isFinite(sp) && yv != null) ? (yv - sp) : null;
+      var bad = diff != null && Math.abs(diff) >= th;
+      var st = bad ? ' style="color:#cf222e;font-weight:700"' : '';
+      return '<tr><td>' + esc(s.order) + '</td><td>' + esc(s.pn) + '</td><td' + st + '>' + esc(s.sample || '') +
+        '</td><td' + st + '>' + (s.yield == null ? '无' : yv.toFixed(1) + '%') + '</td><td>' +
+        (diff == null ? '' : (diff >= 0 ? '+' : '') + diff.toFixed(1) + ' pp') + '</td><td>' +
+        esc(s.last || '') + '</td><td>' + esc(s.note || '') + '</td></tr>';
+    }).join('');
+    var html = '<!DOCTYPE html><meta charset="utf-8"><title>抽测对照</title>' +
+      '<style>body{font-family:-apple-system,"Microsoft YaHei",Arial;margin:24px;color:#1f2328}' +
+      'table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #d8dee4;padding:6px 9px}' +
+      'thead th{background:#f6f8fa}td:nth-child(n+3){text-align:right}</style>' +
+      '<h2>抽测 vs 实测（' + list.length + ' 个工单，标红阈值 ' + th + ' pp）</h2>' +
+      '<table><thead><tr><th>工单</th><th>PN</th><th>抽测良率</th><th>实测良率</th><th>差值</th><th>最后测试日</th><th>备注</th></tr></thead><tbody>' +
+      rows + '</tbody></table>';
+    var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '抽测对照_' + new Date().toISOString().slice(0, 10) + '.html';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
   }
 
   function exportAnom() {
@@ -12991,6 +13053,8 @@ document.addEventListener('DOMContentLoaded', dualInit);
     var smp = $('bake-sample'); if (smp) smp.addEventListener('change', function (e) {
       if (e.target && e.target.id === 'bake-gap-th') { localStorage.setItem('wb-bake-gap', String(Number(e.target.value) || 15)); render(); }
       if (e.target && e.target.id === 'bake-sample-pn') { render(); }
+      if (e.target && e.target.id === 'bake-sample-export') { exportSample(); }
+      if (e.target && e.target.id === 'bake-sample-export-html') { exportSampleHtml(); }
     });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
