@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.19</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.20</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1664,7 +1664,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.14.19';
+const VERSION = 'v1.14.20';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -12929,7 +12929,17 @@ document.addEventListener('DOMContentLoaded', dualInit);
       (anRows.length ? table(['工单', 'PN', '炉号', '烘烤次数', '加减档次数', '最常见', '最大幅度', '涉及烤箱'], anRows) : '<div class="empty-hint">没有达到阈值的工单</div>');
 
     var gapTh = (function () { var v = Number(localStorage.getItem('wb-bake-gap')); return (isFinite(v) && v > 0) ? v : 15; })();
-    var spRows = D.sample.map(function (s) {
+    var spSel = $('bake-sample-pn');
+    var spCur = spSel ? spSel.value : '';
+    var pnSet = Array.from(new Set(D.sample.map(function (s) {
+      return String(s.pn || '').split('-').slice(0, 3).join('-');
+    }).filter(Boolean))).sort();
+    if (spCur && pnSet.indexOf(spCur) < 0) spCur = '';
+    var spList = D.sample.filter(function (s) {
+      if (!spCur) return true;
+      return String(s.pn || '').indexOf(spCur) === 0;
+    });
+    var spRows = spList.map(function (s) {
       var sp = parseFloat(String(s.sample || '').replace('%', ''));
       var yv = s.yield == null ? null : s.yield * 100;
       var diff = (isFinite(sp) && yv != null) ? Math.abs(yv - sp) : null;
@@ -12939,7 +12949,9 @@ document.addEventListener('DOMContentLoaded', dualInit);
       var cY = s.yield == null ? '无' : (bad ? '<span style="' + red + '">' + pct(s.yield) + '</span>' : pct(s.yield));
       return [esc(s.order), esc(s.pn), cS, cY, esc(s.last || '—'), esc(s.note || '')];
     });
-    $('bake-sample').innerHTML = '<div class="panel-title">每个工单：抽测 vs 实测（共 ' + D.sample.length + ' 个）　标红阈值 <input type="number" id="bake-gap-th" min="0" max="100" step="1" style="width:60px" value="' + gapTh + '"> pp</div>' +
+    $('bake-sample').innerHTML = '<div class="panel-title">PN <select id="bake-sample-pn" class="sel-sm" style="margin-right:10px"><option value="">全部（' + D.sample.length + ' 单）</option>' +
+        pnSet.map(function (x) { return '<option value="' + esc(x) + '"' + (x === spCur ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') +
+        '</select>每个工单：抽测 vs 实测（共 ' + spList.length + ' 个）　标红阈值 <input type="number" id="bake-gap-th" min="0" max="100" step="1" style="width:60px" value="' + gapTh + '"> pp</div>' +
       (spRows.length ? table(['工单', 'PN', '抽测良率', '实测良率', '最后测试日', '备注'], spRows) : '<div class="empty-hint">先导入烘烤记录表</div>') +
       '<div class="box-note">实测可能滞后：最后测试日接近今天的工单，结论仅供参考。</div>';
       if (D.mode === '02') { $('bake-oven').innerHTML = ''; $('bake-anom').innerHTML = ''; }
@@ -12976,7 +12988,10 @@ document.addEventListener('DOMContentLoaded', dualInit);
     }
     if (ex) ex.addEventListener('click', exportAnom);
     var msel = $('bake-mode'); if (msel) msel.addEventListener('change', render);
-    var smp = $('bake-sample'); if (smp) smp.addEventListener('change', function (e) { if (e.target && e.target.id === 'bake-gap-th') { localStorage.setItem('wb-bake-gap', String(Number(e.target.value) || 15)); render(); } });
+    var smp = $('bake-sample'); if (smp) smp.addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'bake-gap-th') { localStorage.setItem('wb-bake-gap', String(Number(e.target.value) || 15)); render(); }
+      if (e.target && e.target.id === 'bake-sample-pn') { render(); }
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
