@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.15.6</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.15.7</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1314,7 +1314,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
         <label class="tool-hint" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;user-select:none">
           <input type="checkbox" id="ng-range-only" style="width:auto;margin:0">只统计所选期间
         </label>
-        <span class="tool-hint">日期只用于筛出炉号；默认指标按该炉号全部历史数据统计。NG 率 = 1HT 的 NG ÷ 1HT 只数，良率按 1HT 及以后（烘烤次数 ≠ OK）</span>
+        <span class="tool-hint">日期只用于筛出炉号；默认指标按该炉号全部历史数据统计。只统计正常 1HT/2HT/3HT…（扫混料、合并、AR、空白不计）。NG 率 = 1HT 的 NG ÷ 1HT 烘烤数；良率按 1HT 及以后</span>
       </div>
       <div id="ng-scan-body"></div>
     </div>
@@ -1699,7 +1699,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.15.6';
+const VERSION = 'v1.15.7';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -13145,9 +13145,14 @@ document.addEventListener('DOMContentLoaded', dualInit);
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   var TH_KEY = 'wb-ng-th';
 
-  function bakeOf(r) { return String(r.烘烤次数 || '').trim().toUpperCase(); }
-  function isOK(r) { return bakeOf(r).indexOf('OK') === 0; }
-  function is1HT(r) { return bakeOf(r).indexOf('1HT') === 0; }
+  function bakeOf(r) { return String(r.烘烤次数 || '').trim(); }
+  function stageOf(r) {
+    var k = (typeof bakeKeyLoose === 'function') ? bakeKeyLoose(bakeOf(r)) : '';
+    return /^\d{1,2}HT$/.test(k) ? k : '';
+  }
+  /* 只统计正常 1HT / 2HT / 3HT…；扫混料、合并、AR、空白、OK 一律不计 */
+  function isStage(r) { return !!stageOf(r); }
+  function is1HT(r) { return stageOf(r) === '1HT'; }
 
   function ensureDates() {
     var d = (typeof state !== 'undefined') ? state.yieldData : null;
@@ -13192,7 +13197,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
     /* 第一遍：所选期间内出现过的炉号（日期只用来决定“查哪些炉号”） */
     var keys = new Set();
     d.rows.forEach(function (r) {
-      if (isOK(r)) return;
+      if (!isStage(r)) return;
       if (!matchPn(r.PN)) return;
       if (!inRange(r)) return;
       var k = keyOf(r);
@@ -13202,7 +13207,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
     /* 第二遍：统计（默认取这些炉号的全部历史数据，可勾选只统计所选期间） */
     var m = new Map();
     d.rows.forEach(function (r) {
-      if (isOK(r)) return;                     /* 1HT 及以后 */
+      if (!isStage(r)) return;                 /* 只要正常 1HT 及以后 */
       if (!matchPn(r.PN)) return;
       if (rangeOnly && !inRange(r)) return;
       var k = keyOf(r);
