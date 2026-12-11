@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.16.3</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.16.4</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1712,7 +1712,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.16.3';
+const VERSION = 'v1.16.4';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -12727,7 +12727,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
   'use strict';
   var D = { rows: [], pn: [], oven: [], anom: [], sample: [], labels: {}, sheetLabels: {}, loaded: false,
     samplePn: '90-20', start: '', end: '', dateInited: false,
-    sStart: '', sEnd: '', sInit: false, pnTouched: false, orderDates: new Map() };
+    sStart: '', sEnd: '', sInit: false, pnTouched: false, orderDates: new Map(), inc02: true };
   function $(id) { return document.getElementById(id); }
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function num(v) { var n = Number(v); return isFinite(n) ? n : null; }
@@ -12909,8 +12909,9 @@ document.addEventListener('DOMContentLoaded', dualInit);
       });
     }
     var seen = new Set(), out = [];
-    /* 抽测对比用自己的日期范围，这里取全部记录 */
-    D.rows.filter(function (r) { return r.mode === D.mode; }).forEach(function (r) {
+    /* 抽测对比用自己的日期范围，这里取全部记录；常规模式可连带读 0.2nm */
+    var modes = (D.mode === 'std' && D.inc02) ? ['std', '02'] : [D.mode];
+    D.rows.filter(function (r) { return modes.indexOf(r.mode) >= 0; }).forEach(function (r) {
       var o = String(r.order || '').trim();
       if (!o || seen.has(o)) return;
       seen.add(o);
@@ -12935,7 +12936,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
         sample: sv || '—',
         yield: x && x.t ? x.ok / x.t : null,
         last: x ? x.last : '',
-        note: [note, snote].filter(Boolean).join('；')
+        note: [note, snote, r.mode === '02' ? '0.2nm' : ''].filter(Boolean).join('；')
       });
     });
     return out;
@@ -13090,7 +13091,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
     if (dn) {
       var _base = sampleDateRows().length;
       dn.textContent = (D.sStart && D.sEnd)
-        ? ('日期 ' + D.sStart + ' ~ ' + D.sEnd + '：' + _base + ' / ' + D.sample.length + ' 单（按良率表里该工单的测试日期）')
+        ? ('日期 ' + D.sStart + ' ~ ' + D.sEnd + '：' + _base + ' / ' + D.sample.length + ' 单（优先用烘烤表「工单对照」的日期，缺则用良率表）')
         : ('全部日期：' + D.sample.length + ' 单');
     }
     if (!spList.length) {
@@ -13249,6 +13250,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
     $('bake-sample').innerHTML = '<div class="panel-title">PN <input type="text" id="bake-sample-pn" class="sel-sm" style="width:190px;margin-right:6px" placeholder="输入 PN，逗号分隔多个" value="' + esc(spCur) + '">' +
         '<span class="pn-chips" id="bake-sample-pn-chips" style="margin-right:10px"></span>' +
         '每个工单：抽测 vs 实测（共 <span id="bake-sample-count">0</span> 个）　标红阈值 <input type="number" id="bake-gap-th" min="0" max="100" step="1" style="width:60px" value="' + gapTh + '"> pp' +
+        (D.mode === 'std' ? '　<label class="tool-hint" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="bake-sample-inc02" style="width:auto;margin:0"' + (D.inc02 ? ' checked' : '') + '> 含 0.2nm</label>' : '') +
         '　<button type="button" class="btn btn-sm" id="bake-sample-export">导出 Excel</button>' +
         ' <button type="button" class="btn btn-sm" id="bake-sample-export-html">导出 HTML</button></div>' +
       '<div class="chart-tools" style="padding:2px 0 6px">' +
@@ -13426,6 +13428,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
         D.sInit = true;
         renderSampleBody();
       }
+      if (e.target && e.target.id === 'bake-sample-inc02') { D.inc02 = !!e.target.checked; render(); }
       if (e.target && e.target.id === 'bake-sample-export') { exportSample(); }
       if (e.target && e.target.id === 'bake-sample-export-html') { exportSampleHtml(); }
     });
