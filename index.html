@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.14.34</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.15.0</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1063,6 +1063,8 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="chart-tools">
       <span class="tool-label">PN</span>
       <input type="text" id="overall-pn" list="overall-pn-options" placeholder="全部 PN（可输入/选择）" style="min-width:0;flex:1 1 220px;max-width:100%">
+      <span class="tool-label">炉号 / 工单</span>
+      <input type="text" id="overall-q" placeholder="如 Y626084 或 G26898" style="width:180px">
       <datalist id="overall-pn-options"></datalist>
       <div class="pn-chips" id="overall-pn-quick"></div>
       <span class="tool-hint">留空 = 全部 PN；支持总级 PN 前缀和完整 PN</span>
@@ -1664,7 +1666,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.14.34';
+const VERSION = 'v1.15.0';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -7166,6 +7168,8 @@ function bindYieldEvents() {
       cfg.render();
     });
   });
+  const ovQ = $('#overall-q');
+  if (ovQ) ovQ.addEventListener('input', e => { state.overallQuery = e.target.value || ''; renderOverall(); });
   const ovPn = $('#overall-pn');
   if (ovPn) ovPn.addEventListener('change', e => {
     state.overallPN = String(e.target.value || '').trim();
@@ -9999,7 +10003,12 @@ function renderOverall() {
   }
   if (pnList) pnList.innerHTML = pnOpts.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
   const matchPN = r => !pn || String(r.PN || '').trim().toLowerCase().startsWith(pn.toLowerCase());
-  const pnRows = dateRows.filter(matchPN);
+  const qEl = $('#overall-q');
+  const qv = String((qEl ? qEl.value : state.overallQuery) || '').trim().toLowerCase();
+  state.overallQuery = (qEl ? qEl.value : state.overallQuery) || '';
+  const matchQ = r => !qv || String(r.炉号 || '').toLowerCase().includes(qv) || String(r.工单 || '').toLowerCase().includes(qv);
+  const qRows = dateRows.filter(matchQ);
+  const pnRows = qRows.filter(matchPN);
   if (!pnRows.length) {
     showEmpty('overall-chart', `PN「${pn}」在所选日期范围内没有记录。`);
     if (kpi) kpi.innerHTML = '';
@@ -10036,7 +10045,7 @@ function renderOverall() {
     };
   }
 
-  const ov = bakeOverall(dateRows, d.rows, oe, { pn, furnaces: state.overallFurnaces });
+  const ov = bakeOverall(qRows, d.rows, oe, { pn, furnaces: state.overallFurnaces });
 
   /* ---------- KPI：1HT及以后总体 / 1HT / 差值 ---------- */
   const card = (label, value, sub, cls) => `<div class="kpi${cls ? ' ' + cls : ''}"><div class="kpi-label">${label}</div><div class="kpi-value">${value}</div><div class="kpi-sub">${sub}</div></div>`;
