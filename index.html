@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.15.2</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.15.3</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1696,7 +1696,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.15.2';
+const VERSION = 'v1.15.3';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -13195,7 +13195,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
       return {
         order: x.order, pn: x.pn, furn: Array.from(x.furn).join('/'),
         t1: x.t1, ngRate: x.ng1 / x.t1, y1: x.t1 > 0 ? x.ok1 / x.t1 : null,
-        yield: x.t > 0 ? x.ok / x.t : null, t: x.t
+        ok1: x.ok1, ok: x.ok, yield: x.t > 0 ? x.ok / x.t : null, t: x.t
       };
     }).filter(function (x) { return x.ngRate * 100 > th; })
       .sort(function (a, b) { return b.ngRate - a.ngRate; });
@@ -13212,11 +13212,12 @@ document.addEventListener('DOMContentLoaded', dualInit);
             + '<td class="num">' + (x.y1 == null ? '无' : (x.y1 * 100).toFixed(1) + '%') + '</td>'
             + '<td class="num">' + (x.yield == null ? '无' : (x.yield * 100).toFixed(1) + '%') + '</td>'
             + '<td class="num">' + x.t1.toLocaleString() + '</td>'
-            + '<td class="num">' + x.t.toLocaleString() + '</td></tr>';
+            + '<td class="num">' + (x.ok1 || 0).toLocaleString() + '</td>'
+            + '<td class="num">' + (x.ok || 0).toLocaleString() + '</td></tr>';
         }).join('');
         body.innerHTML = '<div class="tbl-wrap" style="max-height:420px"><table class="tbl"><thead><tr>'
           + '<th>工单</th><th>PN</th><th>炉号</th><th class="num">1HT NG 率</th><th class="num">1HT 良率</th><th class="num">1HT 及以后良率</th>'
-          + '<th class="num">1HT 只数</th><th class="num">1HT 及以后只数</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+          + '<th class="num">1HT烘烤数</th><th class="num">1HT良品数</th><th class="num">1HT及以后良品数</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
       }
     }
     window.__ngScanList = list;
@@ -13226,11 +13227,11 @@ document.addEventListener('DOMContentLoaded', dualInit);
   function exportList() {
     var list = window.__ngScanList || [];
     if (!list.length) { if (typeof toast === 'function') toast('没有可导出的工单', 'warn'); return; }
-    var aoa = [['工单', 'PN', '炉号', '1HT NG率', '1HT良率', '1HT及以后良率', '1HT只数', '1HT及以后只数']];
+    var aoa = [['工单', 'PN', '炉号', '1HT NG率', '1HT良率', '1HT及以后良率', '1HT烘烤数', '1HT良品数', '1HT及以后良品数']];
     list.forEach(function (x) {
       aoa.push([x.order, x.pn, x.furn, (x.ngRate * 100).toFixed(1) + '%',
         x.y1 == null ? '无' : (x.y1 * 100).toFixed(1) + '%',
-        x.yield == null ? '无' : (x.yield * 100).toFixed(1) + '%', x.t1, x.t]);
+        x.yield == null ? '无' : (x.yield * 100).toFixed(1) + '%', x.t1, x.ok1 || 0, x.ok || 0]);
     });
     var wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'NG率超阈值');
