@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.15.3</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.15.4</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1696,7 +1696,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.15.3';
+const VERSION = 'v1.15.4';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -13182,18 +13182,20 @@ document.addEventListener('DOMContentLoaded', dualInit);
       if (r.date < range.start || r.date > range.end) return;
       if (isOK(r)) return;                     /* 1HT 及以后 */
       if (!matchPn(r.PN)) return;
+      var f = String(r.炉号 || '').trim();
       var o = String(r.工单 || '').trim();
-      if (!o) return;
-      var x = m.get(o) || { order: o, pn: String(r.PN || '').trim(), t1: 0, ng1: 0, ok1: 0, t: 0, ok: 0, furn: new Set() };
+      if (!f && !o) return;
+      var key = f || ('ORDER:' + o);
+      var x = m.get(key) || { furn: f || '—', orders: new Set(), pn: String(r.PN || '').trim(), t1: 0, ng1: 0, ok1: 0, t: 0, ok: 0 };
+      if (o) x.orders.add(o);
       x.t += r.总数 || 0; x.ok += r.良品 || 0;
       if (is1HT(r)) { x.t1 += r.总数 || 0; x.ng1 += r.NG || 0; x.ok1 += r.良品 || 0; }
-      if (r.炉号) x.furn.add(String(r.炉号).trim());
-      m.set(o, x);
+      m.set(key, x);
     });
 
     var list = Array.from(m.values()).filter(function (x) { return x.t1 > 0; }).map(function (x) {
       return {
-        order: x.order, pn: x.pn, furn: Array.from(x.furn).join('/'),
+        furn: x.furn, orders: Array.from(x.orders).join('、'), pn: x.pn,
         t1: x.t1, ngRate: x.ng1 / x.t1, y1: x.t1 > 0 ? x.ok1 / x.t1 : null,
         ok1: x.ok1, ok: x.ok, yield: x.t > 0 ? x.ok / x.t : null, t: x.t
       };
@@ -13207,7 +13209,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
       if (!list.length) body.innerHTML = '<div class="empty-hint">该期间没有 NG 率超过 ' + th + '% 的工单</div>';
       else {
         var rows = list.map(function (x) {
-          return '<tr><td><b>' + esc(x.order) + '</b></td><td>' + esc(x.pn) + '</td><td>' + esc(x.furn) + '</td>'
+          return '<tr><td><b>' + esc(x.furn) + '</b></td><td>' + esc(x.orders) + '</td><td>' + esc(x.pn) + '</td>'
             + '<td class="num"><b style="color:#cf222e">' + (x.ngRate * 100).toFixed(1) + '%</b></td>'
             + '<td class="num">' + (x.y1 == null ? '无' : (x.y1 * 100).toFixed(1) + '%') + '</td>'
             + '<td class="num">' + (x.yield == null ? '无' : (x.yield * 100).toFixed(1) + '%') + '</td>'
@@ -13216,7 +13218,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
             + '<td class="num">' + (x.ok || 0).toLocaleString() + '</td></tr>';
         }).join('');
         body.innerHTML = '<div class="tbl-wrap" style="max-height:420px"><table class="tbl"><thead><tr>'
-          + '<th>工单</th><th>PN</th><th>炉号</th><th class="num">1HT NG 率</th><th class="num">1HT 良率</th><th class="num">1HT 及以后良率</th>'
+          + '<th>炉号</th><th>工单</th><th>PN</th><th class="num">1HT NG 率</th><th class="num">1HT 良率</th><th class="num">1HT 及以后良率</th>'
           + '<th class="num">1HT烘烤数</th><th class="num">1HT良品数</th><th class="num">1HT及以后良品数</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
       }
     }
@@ -13227,9 +13229,9 @@ document.addEventListener('DOMContentLoaded', dualInit);
   function exportList() {
     var list = window.__ngScanList || [];
     if (!list.length) { if (typeof toast === 'function') toast('没有可导出的工单', 'warn'); return; }
-    var aoa = [['工单', 'PN', '炉号', '1HT NG率', '1HT良率', '1HT及以后良率', '1HT烘烤数', '1HT良品数', '1HT及以后良品数']];
+    var aoa = [['炉号', '工单', 'PN', '1HT NG率', '1HT良率', '1HT及以后良率', '1HT烘烤数', '1HT良品数', '1HT及以后良品数']];
     list.forEach(function (x) {
-      aoa.push([x.order, x.pn, x.furn, (x.ngRate * 100).toFixed(1) + '%',
+      aoa.push([x.furn, x.orders, x.pn, (x.ngRate * 100).toFixed(1) + '%',
         x.y1 == null ? '无' : (x.y1 * 100).toFixed(1) + '%',
         x.yield == null ? '无' : (x.yield * 100).toFixed(1) + '%', x.t1, x.ok1 || 0, x.ok || 0]);
     });
