@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.15.1</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.15.2</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1296,6 +1296,9 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     </div>
     <div class="box-body">
       <div class="chart-tools">
+        <span class="tool-label">PN</span>
+        <input type="text" id="ng-pn" placeholder="全部 PN，可逗号分隔多个" style="width:200px">
+        <span class="pn-chips" id="ng-pn-chips"></span>
         <span class="tool-label">日期</span>
         <input type="date" id="ng-start">
         <span class="tool-label">~</span>
@@ -1693,7 +1696,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.15.1';
+const VERSION = 'v1.15.2';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -13165,15 +13168,25 @@ document.addEventListener('DOMContentLoaded', dualInit);
     var th = Number(($('ng-th') || {}).value || localStorage.getItem(TH_KEY) || 20);
     if (!isFinite(th)) th = 20;
 
+    var pnEl = $('ng-pn');
+    var pnList = String(pnEl && pnEl.value ? pnEl.value : (window.__ngPn || ''))
+      .split(/[,，\s]+/).filter(Boolean).map(function (x) { return x.toLowerCase(); });
+    var matchPn = function (v) {
+      if (!pnList.length) return true;
+      var pn = String(v || '').toLowerCase();
+      return pnList.some(function (p) { return pn.indexOf(p) === 0; });
+    };
+
     var m = new Map();
     d.rows.forEach(function (r) {
       if (r.date < range.start || r.date > range.end) return;
       if (isOK(r)) return;                     /* 1HT 及以后 */
+      if (!matchPn(r.PN)) return;
       var o = String(r.工单 || '').trim();
       if (!o) return;
-      var x = m.get(o) || { order: o, pn: String(r.PN || '').trim(), t1: 0, ng1: 0, t: 0, ok: 0, furn: new Set() };
+      var x = m.get(o) || { order: o, pn: String(r.PN || '').trim(), t1: 0, ng1: 0, ok1: 0, t: 0, ok: 0, furn: new Set() };
       x.t += r.总数 || 0; x.ok += r.良品 || 0;
-      if (is1HT(r)) { x.t1 += r.总数 || 0; x.ng1 += r.NG || 0; }
+      if (is1HT(r)) { x.t1 += r.总数 || 0; x.ng1 += r.NG || 0; x.ok1 += r.良品 || 0; }
       if (r.炉号) x.furn.add(String(r.炉号).trim());
       m.set(o, x);
     });
@@ -13181,7 +13194,8 @@ document.addEventListener('DOMContentLoaded', dualInit);
     var list = Array.from(m.values()).filter(function (x) { return x.t1 > 0; }).map(function (x) {
       return {
         order: x.order, pn: x.pn, furn: Array.from(x.furn).join('/'),
-        t1: x.t1, ngRate: x.ng1 / x.t1, yield: x.t > 0 ? x.ok / x.t : null, t: x.t
+        t1: x.t1, ngRate: x.ng1 / x.t1, y1: x.t1 > 0 ? x.ok1 / x.t1 : null,
+        yield: x.t > 0 ? x.ok / x.t : null, t: x.t
       };
     }).filter(function (x) { return x.ngRate * 100 > th; })
       .sort(function (a, b) { return b.ngRate - a.ngRate; });
@@ -13195,12 +13209,13 @@ document.addEventListener('DOMContentLoaded', dualInit);
         var rows = list.map(function (x) {
           return '<tr><td><b>' + esc(x.order) + '</b></td><td>' + esc(x.pn) + '</td><td>' + esc(x.furn) + '</td>'
             + '<td class="num"><b style="color:#cf222e">' + (x.ngRate * 100).toFixed(1) + '%</b></td>'
+            + '<td class="num">' + (x.y1 == null ? '无' : (x.y1 * 100).toFixed(1) + '%') + '</td>'
             + '<td class="num">' + (x.yield == null ? '无' : (x.yield * 100).toFixed(1) + '%') + '</td>'
             + '<td class="num">' + x.t1.toLocaleString() + '</td>'
             + '<td class="num">' + x.t.toLocaleString() + '</td></tr>';
         }).join('');
         body.innerHTML = '<div class="tbl-wrap" style="max-height:420px"><table class="tbl"><thead><tr>'
-          + '<th>工单</th><th>PN</th><th>炉号</th><th class="num">1HT NG 率</th><th class="num">1HT 及以后良率</th>'
+          + '<th>工单</th><th>PN</th><th>炉号</th><th class="num">1HT NG 率</th><th class="num">1HT 良率</th><th class="num">1HT 及以后良率</th>'
           + '<th class="num">1HT 只数</th><th class="num">1HT 及以后只数</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
       }
     }
@@ -13211,9 +13226,10 @@ document.addEventListener('DOMContentLoaded', dualInit);
   function exportList() {
     var list = window.__ngScanList || [];
     if (!list.length) { if (typeof toast === 'function') toast('没有可导出的工单', 'warn'); return; }
-    var aoa = [['工单', 'PN', '炉号', '1HT NG率', '1HT及以后良率', '1HT只数', '1HT及以后只数']];
+    var aoa = [['工单', 'PN', '炉号', '1HT NG率', '1HT良率', '1HT及以后良率', '1HT只数', '1HT及以后只数']];
     list.forEach(function (x) {
       aoa.push([x.order, x.pn, x.furn, (x.ngRate * 100).toFixed(1) + '%',
+        x.y1 == null ? '无' : (x.y1 * 100).toFixed(1) + '%',
         x.yield == null ? '无' : (x.yield * 100).toFixed(1) + '%', x.t1, x.t]);
     });
     var wb = XLSX.utils.book_new();
@@ -13233,17 +13249,42 @@ document.addEventListener('DOMContentLoaded', dualInit);
     compute();
   }
 
+  function renderChips() {
+    var wrap = $('ng-pn-chips');
+    if (!wrap) return;
+    var cur = String(($('ng-pn') || {}).value || window.__ngPn || '').split(/[,，\s]+/).filter(Boolean);
+    wrap.innerHTML = COMMON_PNS.map(function (x) {
+      var on = cur.indexOf(x) >= 0;
+      return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-ng-pn="' + esc(x) + '">' + esc(x) + '</button>';
+    }).join('');
+  }
+
   function init() {
     var box = $('ng-scan-box');
     if (!box) return;
+    renderChips();
     var saved = localStorage.getItem(TH_KEY);
     if (saved && $('ng-th')) $('ng-th').value = saved;
     box.addEventListener('change', function (e) {
       if (!e.target) return;
       if (e.target.id === 'ng-th') localStorage.setItem(TH_KEY, String(Number(e.target.value) || 0));
-      if (['ng-th', 'ng-start', 'ng-end'].indexOf(e.target.id) >= 0) compute();
+      if (e.target.id === 'ng-pn') { window.__ngPn = e.target.value; renderChips(); }
+      if (['ng-th', 'ng-start', 'ng-end', 'ng-pn'].indexOf(e.target.id) >= 0) compute();
     });
     box.addEventListener('click', function (e) {
+      var chip = e.target.closest ? e.target.closest('[data-ng-pn]') : null;
+      if (chip) {
+        var inp = $('ng-pn');
+        var cur = String(inp ? inp.value : window.__ngPn || '').split(/[,，\s]+/).filter(Boolean);
+        var v = chip.dataset.ngPn;
+        var i = cur.indexOf(v);
+        if (i >= 0) cur.splice(i, 1); else cur.push(v);
+        window.__ngPn = cur.join(',');
+        if (inp) inp.value = window.__ngPn;
+        renderChips();
+        compute();
+        return;
+      }
       var q = e.target.closest ? e.target.closest('[data-quick]') : null;
       if (q) { shift(q.dataset.quick); return; }
       if (e.target && e.target.id === 'ng-scan-export') exportList();
