@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.15.5</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.15.6</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1699,7 +1699,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.15.5';
+const VERSION = 'v1.15.6';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -13209,11 +13209,14 @@ document.addEventListener('DOMContentLoaded', dualInit);
       if (!k || !keys.has(k)) return;
       var f = String(r.炉号 || '').trim();
       var o = String(r.工单 || '').trim();
-      var x = m.get(k) || { furn: f || '—', orders: new Set(), pns: new Map(), t1: 0, ng1: 0, ok1: 0, t: 0, ok: 0 };
+      var x = m.get(k) || { furn: f || '—', orders: new Set(), pns: new Map(), t1: 0, ng1: 0, ok1: 0, post: 0, tAll: 0 };
       if (o) x.orders.add(o);
       var pn = String(r.PN || '').trim();
       if (pn) x.pns.set(pn, (x.pns.get(pn) || 0) + 1);
-      x.t += r.总数 || 0; x.ok += r.良品 || 0;
+      /* 与趋势专题「总体良率（1HT 及以后）」同口径：
+         分子 = 1HT 及以后（烘烤次数 ≠ OK）的全部良品；分母 = 1HT 测试总数 */
+      x.post += r.良品 || 0;
+      x.tAll += r.总数 || 0;
       if (is1HT(r)) { x.t1 += r.总数 || 0; x.ng1 += r.NG || 0; x.ok1 += r.良品 || 0; }
       m.set(k, x);
     });
@@ -13221,10 +13224,13 @@ document.addEventListener('DOMContentLoaded', dualInit);
     var list = Array.from(m.values()).filter(function (x) { return x.t1 > 0; }).map(function (x) {
       var pnArr = Array.from(x.pns.entries()).sort(function (a, b) { return b[1] - a[1]; });
       var pnTxt = pnArr.length ? pnArr[0][0] + (pnArr.length > 1 ? ' 等' + pnArr.length + '个' : '') : '';
+      var post = x.post;
+      var capped = post > x.t1;
       return {
         furn: x.furn, orders: Array.from(x.orders).join('、'), pn: pnTxt,
         t1: x.t1, ngRate: x.ng1 / x.t1, y1: x.t1 > 0 ? x.ok1 / x.t1 : null,
-        ok1: x.ok1, ok: x.ok, yield: x.t > 0 ? x.ok / x.t : null, t: x.t
+        ok1: x.ok1, ok: post, t: Math.round(x.t1), capped: capped,
+        yield: x.t1 > 0 ? Math.min(1, post / x.t1) : null
       };
     }).filter(function (x) { return x.ngRate * 100 > th; })
       .sort(function (a, b) { return b.ngRate - a.ngRate; });
@@ -13240,7 +13246,8 @@ document.addEventListener('DOMContentLoaded', dualInit);
           return '<tr><td><b>' + esc(x.furn) + '</b></td><td>' + esc(x.orders) + '</td><td>' + esc(x.pn) + '</td>'
             + '<td class="num"><b style="color:#cf222e">' + (x.ngRate * 100).toFixed(1) + '%</b></td>'
             + '<td class="num">' + (x.y1 == null ? '无' : (x.y1 * 100).toFixed(1) + '%') + '</td>'
-            + '<td class="num">' + (x.yield == null ? '无' : (x.yield * 100).toFixed(1) + '%') + '</td>'
+            + '<td class="num"' + (x.capped ? ' title="良品数超过 1HT 数（跨工单/重测累计），按 100% 显示"' : '') + '>'
+            + (x.yield == null ? '无' : (x.yield * 100).toFixed(1) + '%') + (x.capped ? ' *' : '') + '</td>'
             + '<td class="num">' + x.t1.toLocaleString() + '</td>'
             + '<td class="num">' + (x.ok1 || 0).toLocaleString() + '</td>'
             + '<td class="num">' + (x.ok || 0).toLocaleString() + '</td></tr>';
