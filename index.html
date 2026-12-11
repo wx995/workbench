@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.15.4</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.15.5</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1311,7 +1311,10 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
         <span class="tool-label">NG 率阈值</span>
         <input type="number" id="ng-th" min="0" max="100" step="1" value="20" style="width:70px">
         <span class="tool-label">%</span>
-        <span class="tool-hint">NG 率 = 1HT 的 NG ÷ 1HT 只数；良率按 1HT 及以后（烘烤次数 ≠ OK）计算</span>
+        <label class="tool-hint" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;user-select:none">
+          <input type="checkbox" id="ng-range-only" style="width:auto;margin:0">只统计所选期间
+        </label>
+        <span class="tool-hint">日期只用于筛出炉号；默认指标按该炉号全部历史数据统计。NG 率 = 1HT 的 NG ÷ 1HT 只数，良率按 1HT 及以后（烘烤次数 ≠ OK）</span>
       </div>
       <div id="ng-scan-body"></div>
     </div>
@@ -1696,7 +1699,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.15.4';
+const VERSION = 'v1.15.5';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -13177,25 +13180,49 @@ document.addEventListener('DOMContentLoaded', dualInit);
       return pnList.some(function (p) { return pn.indexOf(p) === 0; });
     };
 
-    var m = new Map();
-    d.rows.forEach(function (r) {
-      if (r.date < range.start || r.date > range.end) return;
-      if (isOK(r)) return;                     /* 1HT 及以后 */
-      if (!matchPn(r.PN)) return;
+    var rangeOnly = !!($('ng-range-only') && $('ng-range-only').checked);
+    var inRange = function (r) { return r.date >= range.start && r.date <= range.end; };
+    var keyOf = function (r) {
       var f = String(r.炉号 || '').trim();
       var o = String(r.工单 || '').trim();
-      if (!f && !o) return;
-      var key = f || ('ORDER:' + o);
-      var x = m.get(key) || { furn: f || '—', orders: new Set(), pn: String(r.PN || '').trim(), t1: 0, ng1: 0, ok1: 0, t: 0, ok: 0 };
+      if (!f && !o) return '';
+      return f || ('ORDER:' + o);
+    };
+
+    /* 第一遍：所选期间内出现过的炉号（日期只用来决定“查哪些炉号”） */
+    var keys = new Set();
+    d.rows.forEach(function (r) {
+      if (isOK(r)) return;
+      if (!matchPn(r.PN)) return;
+      if (!inRange(r)) return;
+      var k = keyOf(r);
+      if (k) keys.add(k);
+    });
+
+    /* 第二遍：统计（默认取这些炉号的全部历史数据，可勾选只统计所选期间） */
+    var m = new Map();
+    d.rows.forEach(function (r) {
+      if (isOK(r)) return;                     /* 1HT 及以后 */
+      if (!matchPn(r.PN)) return;
+      if (rangeOnly && !inRange(r)) return;
+      var k = keyOf(r);
+      if (!k || !keys.has(k)) return;
+      var f = String(r.炉号 || '').trim();
+      var o = String(r.工单 || '').trim();
+      var x = m.get(k) || { furn: f || '—', orders: new Set(), pns: new Map(), t1: 0, ng1: 0, ok1: 0, t: 0, ok: 0 };
       if (o) x.orders.add(o);
+      var pn = String(r.PN || '').trim();
+      if (pn) x.pns.set(pn, (x.pns.get(pn) || 0) + 1);
       x.t += r.总数 || 0; x.ok += r.良品 || 0;
       if (is1HT(r)) { x.t1 += r.总数 || 0; x.ng1 += r.NG || 0; x.ok1 += r.良品 || 0; }
-      m.set(key, x);
+      m.set(k, x);
     });
 
     var list = Array.from(m.values()).filter(function (x) { return x.t1 > 0; }).map(function (x) {
+      var pnArr = Array.from(x.pns.entries()).sort(function (a, b) { return b[1] - a[1]; });
+      var pnTxt = pnArr.length ? pnArr[0][0] + (pnArr.length > 1 ? ' 等' + pnArr.length + '个' : '') : '';
       return {
-        furn: x.furn, orders: Array.from(x.orders).join('、'), pn: x.pn,
+        furn: x.furn, orders: Array.from(x.orders).join('、'), pn: pnTxt,
         t1: x.t1, ngRate: x.ng1 / x.t1, y1: x.t1 > 0 ? x.ok1 / x.t1 : null,
         ok1: x.ok1, ok: x.ok, yield: x.t > 0 ? x.ok / x.t : null, t: x.t
       };
@@ -13203,7 +13230,8 @@ document.addEventListener('DOMContentLoaded', dualInit);
       .sort(function (a, b) { return b.ngRate - a.ngRate; });
 
     var note = $('ng-scan-note');
-    if (note) note.textContent = list.length + ' 个工单 · ' + range.start + ' ~ ' + range.end + ' · 阈值 >' + th + '%';
+    if (note) note.textContent = list.length + ' 个炉号 · 炉号范围 ' + range.start + ' ~ ' + range.end
+      + ' · 指标' + (rangeOnly ? '限定该期间' : '按全部历史') + ' · 阈值 >' + th + '%';
 
     if (body) {
       if (!list.length) body.innerHTML = '<div class="empty-hint">该期间没有 NG 率超过 ' + th + '% 的工单</div>';
@@ -13272,7 +13300,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
       if (!e.target) return;
       if (e.target.id === 'ng-th') localStorage.setItem(TH_KEY, String(Number(e.target.value) || 0));
       if (e.target.id === 'ng-pn') { window.__ngPn = e.target.value; renderChips(); }
-      if (['ng-th', 'ng-start', 'ng-end', 'ng-pn'].indexOf(e.target.id) >= 0) compute();
+      if (['ng-th', 'ng-start', 'ng-end', 'ng-pn', 'ng-range-only'].indexOf(e.target.id) >= 0) compute();
     });
     box.addEventListener('click', function (e) {
       var chip = e.target.closest ? e.target.closest('[data-ng-pn]') : null;
