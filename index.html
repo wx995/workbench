@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.16.0</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.16.2</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1712,7 +1712,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.16.0';
+const VERSION = 'v1.16.2';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -12726,7 +12726,8 @@ document.addEventListener('DOMContentLoaded', dualInit);
 (function () {
   'use strict';
   var D = { rows: [], pn: [], oven: [], anom: [], sample: [], labels: {}, sheetLabels: {}, loaded: false,
-    samplePn: '90-20', start: '', end: '', dateInited: false };
+    samplePn: '90-20', start: '', end: '', dateInited: false,
+    sStart: '', sEnd: '', sInit: false, pnTouched: false };
   function $(id) { return document.getElementById(id); }
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function num(v) { var n = Number(v); return isFinite(n) ? n : null; }
@@ -12852,7 +12853,8 @@ document.addEventListener('DOMContentLoaded', dualInit);
       });
     }
     var seen = new Set(), out = [];
-    scopeRows().forEach(function (r) {
+    /* 抽测对比用自己的日期范围，这里取全部记录 */
+    D.rows.filter(function (r) { return r.mode === D.mode; }).forEach(function (r) {
       var o = String(r.order || '').trim();
       if (!o || seen.has(o)) return;
       seen.add(o);
@@ -12963,14 +12965,54 @@ document.addEventListener('DOMContentLoaded', dualInit);
     return String(D.samplePn != null ? D.samplePn : '').trim();
   }
 
+  function sampleDateMax() {
+    var dm = orderDateMap(), max = '';
+    D.sample.forEach(function (s) {
+      var d = dm.get(String(s.order || '').trim());
+      if (d && d.max > max) max = d.max;
+    });
+    return max;
+  }
+
+  function ensureSampleDates() {
+    if (D.sInit) return;
+    var max = sampleDateMax();
+    if (max) { D.sEnd = max; D.sStart = wbQuickStart(max, 'm'); }
+    D.sInit = true;
+  }
+
+  function sampleDateRows() {
+    var dm = orderDateMap();
+    if (!D.sStart || !D.sEnd) return D.sample.slice();
+    return D.sample.filter(function (s) {
+      var d = dm.get(String(s.order || '').trim());
+      if (!d) return true;
+      return d.max >= D.sStart && d.min <= D.sEnd;
+    });
+  }
+
   function sampleFiltered() {
     var txt = samplePnText();
     var parts = txt.split(/[,，\s]+/).filter(Boolean).map(function (x) { return x.toLowerCase(); });
-    if (!parts.length) return D.sample.slice();
-    return D.sample.filter(function (s) {
+    var base = sampleDateRows();
+    if (!parts.length) return base;
+    return base.filter(function (s) {
       var pn = String(s.pn || '').toLowerCase();
       return parts.some(function (x) { return pn.indexOf(x) === 0; });
     });
+  }
+
+  function samplePnTokens() {
+    return samplePnText().split(/[,，\s]+/).filter(Boolean);
+  }
+
+  function renderSampleChips() {
+    var wrap = $('bake-sample-pn-chips');
+    if (!wrap || typeof COMMON_PNS === 'undefined') return;
+    var cur = samplePnTokens();
+    wrap.innerHTML = COMMON_PNS.map(function (x) {
+      return '<button type="button" class="chip' + (cur.indexOf(x) >= 0 ? ' active' : '') + '" data-sp-pn="' + esc(x) + '">' + esc(x) + '</button>';
+    }).join('');
   }
 
   /* 抽测 vs 实测：只重画表体，输入框不重建，才能连续手输 */
@@ -12982,8 +13024,15 @@ document.addEventListener('DOMContentLoaded', dualInit);
     D.sampleView = spList;
     var cnt = $('bake-sample-count');
     if (cnt) cnt.textContent = spList.length;
+    var dn = $('bake-sample-date-note');
+    if (dn) {
+      var _base = sampleDateRows().length;
+      dn.textContent = (D.sStart && D.sEnd)
+        ? ('日期 ' + D.sStart + ' ~ ' + D.sEnd + '：' + _base + ' / ' + D.sample.length + ' 单（按良率表里该工单的测试日期）')
+        : ('全部日期：' + D.sample.length + ' 单');
+    }
     if (!spList.length) {
-      body.innerHTML = '<div class="empty-hint">' + (D.sample.length ? '没有匹配「' + esc(samplePnText()) + '」的工单' : '先导入烘烤记录表') + '</div>';
+      body.innerHTML = '<div class="empty-hint">' + (D.sample.length ? '当前条件下没有匹配的工单' : '先导入烘烤记录表') + '</div>';
       return;
     }
     var pass = 0, fail = 0, na = 0;
@@ -13029,8 +13078,8 @@ document.addEventListener('DOMContentLoaded', dualInit);
       var _all = D.rows.filter(function (r) { return r.mode === D.mode; }).length;
       var _sc = scopeRows().length;
       dn.textContent = (D.start && D.end)
-        ? ('日期 ' + D.start + ' ~ ' + D.end + '：' + _sc + ' / ' + _all + ' 条（按良率表里该工单的测试日期；良率表没有的工单不筛）')
-        : ('全部日期：' + _all + ' 条');
+        ? ('日期 ' + D.start + ' ~ ' + D.end + '：' + _sc + ' / ' + _all + ' 条（档位/烤箱/异常用；抽测对比见下方独立日期）')
+        : ('全部日期：' + _all + ' 条（档位/烤箱/异常用）');
     }
     $('bake-status').textContent = D.rows.length + ' 次烘烤 · ' + D.pn.length + ' 个 PN';
     var bandSet = new Set();
@@ -13134,12 +13183,28 @@ document.addEventListener('DOMContentLoaded', dualInit);
     var gapTh = gapThreshold();
     var spCur = samplePnText();
     D.samplePn = spCur;
-    $('bake-sample').innerHTML = '<div class="panel-title">PN <input type="text" id="bake-sample-pn" class="sel-sm" style="width:190px;margin-right:4px" placeholder="输入 PN，逗号分隔多个" value="' + esc(spCur) + '">' +
+    ensureSampleDates();
+    $('bake-sample').innerHTML = '<div class="panel-title">PN <input type="text" id="bake-sample-pn" class="sel-sm" style="width:190px;margin-right:6px" placeholder="输入 PN，逗号分隔多个" value="' + esc(spCur) + '">' +
+        '<span class="pn-chips" id="bake-sample-pn-chips" style="margin-right:10px"></span>' +
         '每个工单：抽测 vs 实测（共 <span id="bake-sample-count">0</span> 个）　标红阈值 <input type="number" id="bake-gap-th" min="0" max="100" step="1" style="width:60px" value="' + gapTh + '"> pp' +
         '　<button type="button" class="btn btn-sm" id="bake-sample-export">导出 Excel</button>' +
         ' <button type="button" class="btn btn-sm" id="bake-sample-export-html">导出 HTML</button></div>' +
+      '<div class="chart-tools" style="padding:2px 0 6px">' +
+        '<span class="tool-label">抽测日期</span>' +
+        '<input type="date" id="bake-sample-start" value="' + esc(D.sStart || '') + '">' +
+        '<span class="tool-label">~</span>' +
+        '<input type="date" id="bake-sample-end" value="' + esc(D.sEnd || '') + '">' +
+        '<span class="quick-range" data-cat="bakesample">' +
+          '<button type="button" class="btn btn-sm" data-sq="w" title="结束日期往前 1 周">1 周</button>' +
+          '<button type="button" class="btn btn-sm" data-sq="m" title="结束日期往前 1 个月">1 月</button>' +
+          '<button type="button" class="btn btn-sm" data-sq="q" title="结束日期往前 3 个月">3 月</button>' +
+          '<button type="button" class="btn btn-sm" data-sq="all" title="不限日期">全部</button>' +
+        '</span>' +
+        '<span class="tool-hint" id="bake-sample-date-note"></span>' +
+      '</div>' +
       '<div id="bake-sample-body"></div>' +
       '<div class="box-note">实测可能滞后：最后测试日接近今天的工单，结论仅供参考。</div>';
+    renderSampleChips();
     renderSampleBody();
       if (D.mode === '02') { $('bake-oven').innerHTML = ''; $('bake-anom').innerHTML = ''; }
   }
@@ -13258,14 +13323,46 @@ document.addEventListener('DOMContentLoaded', dualInit);
     if (smp) smp.addEventListener('click', function (e) {
       if (e.target && e.target.id === 'bake-sample-export') exportSample();
       if (e.target && e.target.id === 'bake-sample-export-html') exportSampleHtml();
+      var chip = (e.target && e.target.closest) ? e.target.closest('[data-sp-pn]') : null;
+      if (chip) {
+        var v = chip.getAttribute('data-sp-pn');
+        var firstChip = !D.pnTouched;
+        D.pnTouched = true;
+        var cur = firstChip ? [] : samplePnTokens();
+        var i = cur.indexOf(v);
+        if (i >= 0) cur.splice(i, 1); else cur.push(v);
+        D.samplePn = cur.join(',');
+        var inp = $('bake-sample-pn');
+        if (inp) inp.value = D.samplePn;
+        renderSampleChips();
+        renderSampleBody();
+        return;
+      }
+      var sq = (e.target && e.target.closest) ? e.target.closest('[data-sq]') : null;
+      if (sq) {
+        var kind = sq.getAttribute('data-sq');
+        if (kind === 'all') { D.sStart = ''; D.sEnd = ''; D.sInit = true; render(); return; }
+        var endV = String(((($('bake-sample-end') || {}).value) || D.sEnd || sampleDateMax() || ''));
+        if (!endV) return;
+        D.sEnd = endV;
+        D.sStart = wbQuickStart(endV, kind);
+        D.sInit = true;
+        render();
+        return;
+      }
 
     });
     if (smp) smp.addEventListener('input', function (e) {
-      if (e.target && e.target.id === 'bake-sample-pn') { D.samplePn = String(e.target.value || ''); renderSampleBody(); }
+      if (e.target && e.target.id === 'bake-sample-pn') { D.pnTouched = true; D.samplePn = String(e.target.value || ''); renderSampleChips(); renderSampleBody(); }
     });
     if (smp) smp.addEventListener('change', function (e) {
       if (e.target && e.target.id === 'bake-gap-th') { localStorage.setItem('wb-bake-gap', String(Number(e.target.value) || 15)); renderSampleBody(); }
       if (e.target && e.target.id === 'bake-sample-pn') { D.samplePn = String(e.target.value || ''); renderSampleBody(); }
+      if (e.target && (e.target.id === 'bake-sample-start' || e.target.id === 'bake-sample-end')) {
+        if (e.target.id === 'bake-sample-start') D.sStart = e.target.value || ''; else D.sEnd = e.target.value || '';
+        D.sInit = true;
+        renderSampleBody();
+      }
       if (e.target && e.target.id === 'bake-sample-export') { exportSample(); }
       if (e.target && e.target.id === 'bake-sample-export-html') { exportSampleHtml(); }
     });
