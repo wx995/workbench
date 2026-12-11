@@ -452,7 +452,7 @@ tr.wo-row.on td{background:rgba(9,105,218,.07)}
     <div class="app-logo">烤</div>
     <div>
       <div class="app-title">光谱与良率分析工作台</div>
-      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.16.2</div>
+      <div class="app-sub">滤光片烘烤/清洗光谱对比 · 一体机良率分析 · 异常工单 · v1.16.3</div>
     </div>
     <div class="header-badges" id="header-badges">
       <span class="pill" id="pill-spectra"><span class="dot"></span>光谱：未加载</span>
@@ -1712,7 +1712,7 @@ function initTabnavToggle() {
 }
 
 /* ---------- 版本标识 ---------- */
-const VERSION = 'v1.16.2';
+const VERSION = 'v1.16.3';
 
 /* 炉号就是一个独立编号，不能再按首字母合并：
    常见值是 Y1#…Y8#、Z1#…Z12#、N#、X#、R#、Q#（也兼容旧数据的 D24201 这类批次号）。
@@ -12727,7 +12727,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
   'use strict';
   var D = { rows: [], pn: [], oven: [], anom: [], sample: [], labels: {}, sheetLabels: {}, loaded: false,
     samplePn: '90-20', start: '', end: '', dateInited: false,
-    sStart: '', sEnd: '', sInit: false, pnTouched: false };
+    sStart: '', sEnd: '', sInit: false, pnTouched: false, orderDates: new Map() };
   function $(id) { return document.getElementById(id); }
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function num(v) { var n = Number(v); return isFinite(n) ? n : null; }
@@ -12753,14 +12753,23 @@ document.addEventListener('DOMContentLoaded', dualInit);
       else if (ci.bake < 0 && u.indexOf('烘烤') === 0) ci.bake = i;
       if (ci.rate < 0 && u.indexOf('良率') >= 0) ci.rate = i;
     });
-    if (ci.rate < 0 && head.length) ci.rate = head.length - 1;
+    if (ci.rate < 0) {
+      var ri = -1, lastHdr = -1;
+      head.forEach(function (h, i) {
+        var u = String(h || '').replace(/\s+/g, '');
+        if (u) lastHdr = i;
+        if (ri < 0 && u.indexOf('良率') >= 0) ri = i;
+      });
+      if (ri < 0) head.forEach(function (h, i) { if (ri < 0 && String(h || '').replace(/\s+/g, '').indexOf('异常记录') >= 0) ri = i; });
+      ci.rate = ri >= 0 ? ri : lastHdr;
+    }
     var cols = [];
     for (var c = 0; c < head.length; c++) {
       if (c === ci.order || c === ci.pn || c === ci.furnace || c === ci.bake) continue;
       var m = head[c].match(/^(\d{1,2})\s*[#＃档]/) || head[c].match(/^(\d{1,2})$/);
       if (m) { var _h = String(head[c] || '').replace(/\s+/g, ' '); var _s = String((aoa[hi + 1] || [])[c] == null ? '' : (aoa[hi + 1] || [])[c]).replace(/\s+/g, ' ').trim(); var _lab = _h.replace(/^\d+\s*[#＃档]?\s*/, ''); if (!/~/.test(_lab) && /~/.test(_s)) _lab = _s; cols.push({ idx: c, no: Number(m[1]), pos: cols.length + 1, label: _lab }); }
     }
-    if (!cols.length) return;
+    if (!cols.length) { parseOrderDateSheet(aoa, hi, head); return; }
     D.sheetLabels[sheetName] = {}; cols.forEach(function (c) { D.sheetLabels[sheetName][c.pos] = c.label; });
     for (var r = hi + 1; r < aoa.length; r++) {
       var row = aoa[r]; if (!row) continue;
@@ -12785,9 +12794,56 @@ document.addEventListener('DOMContentLoaded', dualInit);
         ev.push({ from: col.pos, delta: v, to: col.pos + v, oven: col.pos, band: col.pos, lab: col.label, hashed: false });
       });
       if (!ev.length && !pn) continue;
-      var _rt = ci.rate >= 0 ? num(row[ci.rate]) : null;
-      if (_rt !== null && _rt <= 1.5) _rt = _rt * 100;
-      D.rows.push({ rate: (_rt !== null && isFinite(_rt)) ? _rt : null, sheet: sheetName, mode: /0\.2/.test(sheetName) ? '02' : 'std', order: order, pn: pn, furnace: furnace, bake: bake, ev: ev });
+      var rawRate = ci.rate >= 0 ? row[ci.rate] : null;
+      var _rt = rateValue(rawRate);
+      var _rtText = (_rt === null) ? String(rawRate == null ? '' : rawRate).trim() : '';
+      D.rows.push({ rate: _rt, rateText: _rtText, sheet: sheetName, mode: /0\.2/.test(sheetName) ? '02' : 'std', order: order, pn: pn, furnace: furnace, bake: bake, ev: ev });
+    }
+  }
+
+  /* 良率单元格：0.78 / 78 / “78.2%” 都能认，纯文字返回 null */
+  function rateValue(v) {
+    if (v === null || v === undefined || v === '') return null;
+    if (typeof v === 'number') return isFinite(v) ? (v <= 1.5 ? v * 100 : v) : null;
+    var t = String(v).trim();
+    if (!t) return null;
+    var m = t.match(/(-?\d+(?:\.\d+)?)\s*%/);
+    if (m) { var a = Number(m[1]); return isFinite(a) ? a : null; }
+    var n = Number(t.replace(/[^\d.+-]/g, ''));
+    if (!isFinite(n) || !/[0-9]/.test(t) || /[^\d.\s%+-]/.test(t)) return null;
+    return n <= 1.5 ? n * 100 : n;
+  }
+
+  function isoDateOf(v) {
+    if (v === null || v === undefined || v === '') return '';
+    if (v instanceof Date) {
+      return v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0');
+    }
+    if (typeof v === 'number' && v > 20000 && v < 80000) {
+      try { var d = XLSX.SSF.parse_date_code(v); if (d) return d.y + '-' + String(d.m).padStart(2, '0') + '-' + String(d.d).padStart(2, '0'); } catch (e) {}
+    }
+    var t = String(v).trim();
+    var m = t.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+    if (m) return m[1] + '-' + String(+m[2]).padStart(2, '0') + '-' + String(+m[3]).padStart(2, '0');
+    return '';
+  }
+
+  /* 「工单对照」分表：工单 / PN / 炉号 / 烘烤次数 / 日期 */
+  function parseOrderDateSheet(aoa, hi, head) {
+    var io = -1, id = -1;
+    head.forEach(function (h, i) {
+      var u = String(h || '').replace(/\s+/g, '');
+      if (io < 0 && u.indexOf('工单') === 0) io = i;
+      if (id < 0 && u.indexOf('日期') === 0) id = i;
+    });
+    if (io < 0 || id < 0) return;
+    for (var r = hi + 1; r < aoa.length; r++) {
+      var row = aoa[r]; if (!row) continue;
+      var o = String(row[io] == null ? '' : row[io]).trim();
+      if (!o) continue;
+      var d = isoDateOf(row[id]);
+      if (!d) continue;
+      if (!D.orderDates.has(o) || d > D.orderDates.get(o)) D.orderDates.set(o, d);
     }
   }
 
@@ -12871,6 +12927,8 @@ document.addEventListener('DOMContentLoaded', dualInit);
         var ps = parseSampleCell(rc.sample);
         sv = ps.pct;
         snote = ps.note;
+      } else if (r.rateText) {
+        snote = r.rateText;
       }
       out.push({
         order: o, pn: r.pn, furnace: r.furnace,
@@ -12906,14 +12964,18 @@ document.addEventListener('DOMContentLoaded', dualInit);
 
   function orderDateMap() {
     var m = new Map();
+    /* 烘烤记录表自带「工单对照」的日期优先 */
+    if (D.orderDates && D.orderDates.size) {
+      D.orderDates.forEach(function (d, o) { m.set(o, { min: d, max: d }); });
+    }
     var yd = (typeof state !== 'undefined' && state.yieldData) ? state.yieldData : null;
     if (!yd || !yd.rows) return m;
     yd.rows.forEach(function (r) {
       var o = String(r.工单 || '').trim();
       if (!o || !r.date) return;
       var d = m.get(o);
-      if (!d) m.set(o, { min: r.date, max: r.date });
-      else { if (r.date < d.min) d.min = r.date; if (r.date > d.max) d.max = r.date; }
+      if (d) return;                       /* 已有表内日期，不覆盖 */
+      m.set(o, { min: r.date, max: r.date });
     });
     return m;
   }
@@ -13215,6 +13277,7 @@ document.addEventListener('DOMContentLoaded', dualInit);
       try {
         var wb = XLSX.read(new Uint8Array(fr.result), { type: 'array' });
         D.rows = [];
+        D.orderDates = new Map();
         wb.SheetNames.forEach(function (nm) { parseSheet(wb.Sheets[nm], nm); });
         render();
         try { toast('已导入 ' + D.rows.length + ' 条烘烤记录', 'success'); } catch (e) {}
